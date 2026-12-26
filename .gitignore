@@ -1,0 +1,8 @@
+node_modules/
+checks/
+*.log
+*.zip
+*.tmp
+.env
+.env.*
+/local.json
