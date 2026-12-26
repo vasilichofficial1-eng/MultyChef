@@ -1,0 +1,73 @@
+[hidden]{display:none!important}
+body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);padding-bottom:env(safe-area-inset-bottom)}
+header,.frame{padding-top:env(safe-area-inset-top)}
+@media(max-width:620px){
+ body input,body textarea,body select,#lookup,.ingredient-edit select,.ingredient-edit input,.stockline input{font-size:16px!important}
+ .sticky{padding-bottom:calc(16px + env(safe-area-inset-bottom))!important}
+ dialog{padding-bottom:env(safe-area-inset-bottom)}
+ button,a,input,select{touch-action:manipulation}
+}
+#api-check{margin:16px 0 24px}
+#api-check small{display:block;color:#65645f;font-size:13px;margin:6px 0;line-height:1.45}
+.api-result{background:#f7f6f2;border-radius:15px;margin-top:12px;padding:8px 16px}
+.api-row{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;gap:4px 10px;padding:8px 0;border-top:1px solid var(--line)}
+.api-row .error{color:#aa3417}
+.api-row .ok{color:#176c48}
+.api-row small{width:100%}
+.catalog-title,.appliances,.toolbar,.compact,.recommend,.store-actions,.rating,.duo,.ingredient-edit,.stockline,.price-row{display:flex;align-items:center;gap:12px}
+.catalog-title{gap:20px}
+.appliances{border:1px solid var(--line);border-radius:16px;padding:4px;gap:0;background:#f0eee9}
+.appliances button,.compact button,.compact select{font-size:14px;border-radius:12px;min-height:36px;padding:0 13px;gap:6px;white-space:nowrap}
+.appliances [aria-pressed=true]{color:#cc4312;background:white;box-shadow:0 1px 5px #4332131c}
+.appliances [aria-pressed=false]{color:#6e6c66}
+.heading{margin:31px 0 23px}
+.controls{margin-bottom:14px}
+.groups{overflow:auto;scrollbar-width:none;gap:8px}
+.chip{padding:0 14px}
+.toolbar{justify-content:space-between;margin-bottom:16px;color:#686963;font-size:14px}
+.compact{gap:10px}
+.compact button,.compact select{border:1px solid var(--line);background:white;cursor:pointer;font-size:13px;font-weight:700}
+.compact .enabled,.compact button:hover{background:var(--peach);color:#bf4113}
+.recommend{margin-bottom:18px;padding:18px 22px;background:#fff;border:1px solid var(--line);border-radius:18px;gap:18px;flex-wrap:wrap;font-weight:700}
+.recommend div:first-child{max-width:510px;margin-right:auto}
+.recommend p{margin:4px 0 0;font-weight:500;font-size:13px}
+.recommend label{display:flex;align-items:center;gap:6px}
+.row-title{grid-column:1/-1;margin-top:8px}
+.remote{display:grid;place-items:center;color:#bc9f8c;background:#f1e9e1}
+.remote:before{display:none}
+.remote img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+article,.cardbody{display:flex;flex-direction:column}
+.cardbody{flex:1}
+.cardbody .meta{margin-bottom:16px}
+.cardbody .bottom{margin-top:auto}
+.badge{position:absolute;top:16px;left:15px;z-index:2;border-radius:30px;font-size:12px;font-weight:800;min-height:31px;padding:0 12px;color:#fff;background:#25180fc4;backdrop-filter:blur(8px)}
+.badge.cooked{background:#176c48eb}
+.badge:hover{background:#cf4b14}
+.missing{font-size:13px;margin:0 0 14px;color:#516c4e}
+#more{text-align:center;margin-top:26px}
+.store-actions{justify-content:space-between;flex-wrap:wrap;margin:15px 0}
+.rating{gap:6px;margin:15px 0 5px}
+.rating button{background:#f6f5f2;flex:1;height:42px;border-radius:10px}
+.rating button.picked,.rating button:hover{background:var(--orange);color:white}
+.review .tabs,.store h2,.market h2{margin-bottom:18px;margin-top:18px}
+textarea,.ingredient-edit input,.ingredient-edit select,#lookup,.stockline input{border:1px solid #deded9;border-radius:12px;background:white;color:inherit;padding:12px;width:100%;font:inherit;min-width:0}
+textarea{resize:vertical;min-height:86px}
+.duo label{flex:1;margin:7px 0}
+.ingredient-edit{gap:7px;margin:8px 0;font-size:14px}
+.ingredient-edit input{width:26%}
+.ingredient-edit select{flex:1}
+.ingredient-edit button{width:30px;height:40px}
+.shelf{overflow-y:auto;max-height:47dvh;margin:12px 0;overscroll-behavior:contain}
+.price-row,.stockline{font-size:14px;padding:11px 3px;border-bottom:1px solid var(--line)}
+.price-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:5px}
+.price-row b{overflow-wrap:anywhere}
+.price-row button{font-size:14px;padding:6px 0;border-radius:12px}
+.price-row button:hover{background:var(--peach)}
+.price-row small{font-size:12px}
+.stockline input{width:105px;margin-left:auto;padding:8px}
+#lookup{margin:4px 0}
+dialog .pad h2,article h2 button,dialog li,.meal button,.ingredient b,.modes{overflow-wrap:anywhere}
+@media(max-width:1150px){.chip{padding:0 11px}.catalog-title{gap:10px}.appliances button{padding:0 9px}.sort span,.sort .iChevronDown{display:none}.sort{border:1px solid var(--line);padding:11px;border-radius:50%;background:white}}
+@media(max-width:940px){.heading{flex-wrap:wrap;gap:14px}.searchline{flex:1;min-width:280px}.search{width:auto;flex:1}.catalog-title h1{font-size:27px}}
+@media(max-width:690px){.catalog-title{width:100%;justify-content:space-between}.catalog-title h1{font-size:24px}.appliances button{font-size:13px;min-height:32px}.appliances button svg{display:none}.heading{margin:18px 0 14px}.controls{margin-bottom:12px}.compact button,.compact select{font-size:12px;min-height:33px;padding:0 8px;max-width:119px}.compact{gap:6px}.toolbar{font-size:12px;gap:4px}.badge{left:12px;top:15px}.rating{display:grid;grid-template-columns:repeat(5,1fr)}.price-row,.price-row button{font-size:12px}.recommend{gap:10px;padding:14px}.store-actions{gap:6px}.catalog-title{flex-wrap:wrap}.ingredient-edit select,.ingredient-edit input{padding:9px}.toolbar{flex-wrap:wrap}}
+@media(max-width:380px){.catalog-title h1{font-size:22px}.toolbar .compact svg{display:none}.compact button,.compact select{max-width:108px;padding:0 6px}.appliances button{font-size:12px}.appliances{padding:3px}.searchline{min-width:0}}

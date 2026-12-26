@@ -1,0 +1,20 @@
+<!doctype html><html lang="ru"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Мультишеф">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Пятёрочка · Мультишеф</title>
+<link rel="icon" href="logo.svg"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="catalog.css">
+<style>.frame{max-width:800px;margin:32px auto;padding:0 20px}.frame h1{font-size:30px;margin:24px 0 8px}.frame details{margin-bottom:20px;background:white;padding:18px;border:1px solid var(--line);border-radius:16px}.line{padding:14px 0;display:grid;grid-template-columns:1fr auto;gap:12px;border-bottom:1px solid var(--line)}.line a{color:inherit;text-decoration:none}.line a:hover{text-decoration:underline}.line strong{white-space:nowrap}#totals{margin:8px 0}#list{max-height:70vh;overflow:auto}#group{font:inherit;padding:9px;max-width:100%;border-radius:10px}</style>
+<script type="module" src="market.mjs"></script></head>
+<body><main class="frame"><a href="./">← Мультишеф</a><h1><span class="five">5</span> Каталог «Пятёрочки»</h1>
+<b id="delivery">Тихорецк</b>
+<p>Цены доставки на выбранный адрес. В магазине цены и наличие могут отличаться.</p>
+<details id="import"><summary>Обновить цены из каталога</summary>
+<p>Откройте <a href="https://5ka.ru/catalog/" rel="noopener" target="_blank">каталог 5ka.ru ↗</a>, проверьте адрес и перейдите в раздел с товарами. Выделите товары, скопируйте и вставьте текст ниже. Также можно вставить таблицу из четырёх столбцов через табуляцию (товар, фасовка, цена в рублях, ссылка).</p>
+<textarea id="source" placeholder="Товары из каталога" rows="5" maxlength="700000"></textarea>
+<p>Перед сохранением проверьте распознанные товары и цены. <span id="storage-info">Данные сохраняются в этом браузере.</span> Проверьте рецепты после обновления страницы.</p>
+<button class="primary" id="save" disabled>Сохранить цены</button> <button id="cancel" class="link">Отмена</button></details>
+<p id="info" role="status"></p><input type="search" id="lookup" placeholder="Поиск по названию или марке"><b id="totals"></b><div id="list"></div></main></body></html>
