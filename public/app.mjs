@@ -1,4 +1,5 @@
 import {local,delivery,readCatalog} from './platform.mjs'
+import {onlinePrices,applyOnline} from './online.mjs'
 import {manual} from './sources.mjs'
 import {products} from './products.mjs'
 import {keywords,parsePantry} from './pantry.mjs'
@@ -25,7 +26,7 @@ for(const [id,edit] of Object.entries(state.edits))if(recipes[id])Object.assign(
 function attachPrices(){
   for(const id in products){
     const previous=state.fivePrices[id]
-    if(previous?.manual||previous?.pasted)continue
+    if(previous?.manual||previous?.pasted||previous?.online&&previous.time>(linked[id][0]?.time||0))continue
     if(state.custom[id]?.reference)delete state.custom[id]
     const saved=previous?.delivery&&db.items.find(x=>previous.url?x.url===previous.url:x.name===previous.name&&x.size===previous.size)
     const latest=(saved&&asOffer(saved,id))||linked[id].find(x=>x.sku===previous?.sku)||linked[id][0]
@@ -75,7 +76,7 @@ function render(){
   const count=Object.keys(state.plan).length
   $('#bar').innerHTML=`<button class="logo" data-do="tab" data-id="0"><img src="logo.svg" alt="">Мультишеф</button>
     <nav>${nav.map(([name,ico],i)=>`<button data-do="tab" data-id="${i}" class="${tab===i?'active':''}">${icon(ico,19)}${name}</button>`).join('')}</nav>
-    <div class="tools"><button class="shop" data-do="store" title="${esc(state.data.address)}">
+    <div class="tools"><button class="shop" aria-label="Магазины" data-do="store" title="${esc(state.data.address)}">
     <span class="marks"><span class="magnit">М</span><span class="five">5</span></span><span><b>Магазины</b><small>${state.preferFive?'Сначала Пятёрочка':esc(shortAddress(state.data.address))}</small></span>${icon('ChevronDown',15)}</button>
     <button class="primary cart" data-do="cart" aria-label="Корзина, блюд ${count}">${icon('ShoppingBasket',21)}<span>Корзина</span>${count?'<b>'+count+'</b>':''}</button></div>`
   if(tab===2)return pantry()
@@ -92,7 +93,13 @@ function render(){
     <div class="grid" id="cards"></div><div id="more"></div><footer><button data-do="store">${icon('MapPin',16)}${storeLine()}</button>Стоимость и калории указаны на порцию</footer>`
   cards()
 }
-const photo=r=>r.photo?`<div class="remote photo">${icon('ChefHat',40)}<img src="${esc(r.photo)}" alt="${esc(r.name)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div>`:`<div class="photo p${r.id}" style="--x:${r.id%3*50}%;--y:${Math.floor(r.id/3)*50}%" role="img" aria-label="${esc(r.name)}"></div>`
+import webp from './photos.mjs'
+function photo(r){
+  if(!r.photo)return `<div class="photo p${r.id}" style="--x:${r.id%3*50}%;--y:${Math.floor(r.id/3)*50}%" role="img" aria-label="${esc(r.name)}"></div>`
+  const alternate=webp[r.photo.split('/iblock/')[1]]
+  const src=alternate?'https://api.polaris.ru/upload/webp/'+alternate:r.photo
+  return `<div class="remote photo">${icon('ChefHat',40)}<img src="${esc(src)}" data-recipe="${r.id}" alt="${esc(r.name)}" width="960" height="640" decoding="async" referrerpolicy="no-referrer"></div>`
+}
 const heart=id=>`<button data-do="fav" data-id="${id}" class="heart ${isFav(id)?'liked':''}" aria-label="${isFav(id)?'Убрать из избранного':'В избранное'}" aria-pressed="${isFav(id)}">${icon('Heart',21)}</button>`
 const meta=r=>`<div class="meta"><span>${icon('Flame',18)}${calories(r)} ккал</span><i></i><span>${icon('Clock',17)}${duration(r.time)}</span></div>`
 const lower=s=>s.toLowerCase().replaceAll('ё','е')
@@ -243,9 +250,9 @@ function filter(){
 function stock(){
   const id=view.id||'potato'
   return `<form class="pad" id="stock">${title('Запасы дома')}
-    <label class="field">Продукт<select id="stock-id" name="id">${Object.keys(products).sort((a,b)=>products[a].name.localeCompare(products[b].name,'ru')).map(k=>`<option value="${k}" ${k===id?'selected':''}>${products[k].name}</option>`).join('')}</select></label>
-    ${field('Всего дома, '+products[id].unit,'amount',state.stock[id]||0)}
-    <p>Укажите ноль, чтобы убрать продукт из запасов.</p>${submit('Сохранить')}</form>`
+    <label class="field">Продукт<select id="stock-id" name="product">${Object.keys(products).sort((a,b)=>products[a].name.localeCompare(products[b].name,'ru')).map(k=>`<option value="${k}" ${k===id?'selected':''}>${products[k].name}</option>`).join('')}</select></label>
+    <label class="field">Всего дома, ${products[id].unit}<input name="amount" type="number" inputmode="decimal" min="0" max="100000" step="0.001" required value="${state.stock[id]||0}"></label>
+    <p>Укажите ноль, чтобы убрать продукт из запасов.</p>${submit('Сохранить')}${state.stock[id]?'<button type="button" class="link wide" data-do="remove-stock">Убрать из запасов</button>':''}</form>`
 }
 const note=()=>`<div class="status" role="status">${busy?icon('LoaderCircle',16):''}${esc(status)}</div>`
 const findForm=(id,value)=>`<form id="${id}" class="find"><input name="q" aria-label="Поиск по каталогу" minlength="3" maxlength="100" required value="${esc(value)}"><button class="primary" aria-label="Найти">${icon('Search',18)}</button></form>`
@@ -262,12 +269,36 @@ function checkReport(record){
     ${five.shop?'<small>Проверен магазин · '+esc(five.shop)+'</small>':''}
     ${row('Магнит · цены',magnit)}<small>${esc(address)}</small>`
 }
+function showReport(record){
+  if(!record.mobile)return checkReport(record)
+  return `<b>Онлайн-загрузка · ${esc(new Date(record.checked).toLocaleTimeString('ru-RU'))}</b>
+    <p>${esc(record.message)}</p>
+    ${record.cloud?'<b>Последний опрос магазинов</b>'+checkReport(record.cloud):''}
+    ${record.direct?'<details><summary>Прямой запрос с телефона</summary>'+checkReport(record.direct)+'<small>Браузер может блокировать доступ к другой сети. Повторите с VPN и без него.</small></details>':''}`
+}
 function checkPanel(){
   return `<button class="soft wide" data-do="diagnose" ${checking?'disabled':''}>${icon(checking?'LoaderCircle':'RefreshCw',17)}${checking?'Проверяем API…':'Проверить API'}</button>
     <div role="status">${checkError?'<p class="warning">'+esc(checkError)+'</p>':''}
-    ${checks.length?'<div class="api-result">'+checkReport(checks[0])+'</div>':''}</div>
-    ${checks[1]?'<details><summary>Предыдущая проверка</summary>'+checkReport(checks[1])+'</details>':''}
-    <small>Проверяем поиск молока без изменения цен. Для сравнения повторите проверку с VPN и без него на этом компьютере. Ошибка 403 сама по себе не указывает причину отказа.</small>`
+    ${checks.length?'<div class="api-result">'+showReport(checks[0])+'</div>':''}</div>
+    ${checks[1]?'<details><summary>Предыдущая проверка</summary>'+showReport(checks[1])+'</details>':''}
+    <small>${local?'Проверяем поиск молока без изменения цен. Для сравнения повторите проверку с VPN и без него на этом компьютере. Ошибка 403 сама по себе не указывает причину отказа.':'Проверяем прямое подключение и скачиваем свежую сводку. GitHub опрашивает магазины каждые 6 часов. Новые цены применяются автоматически. Ручные цены сохраняются.'}</small>`
+}
+async function checkPhone(address){
+  const record={mobile:true,checked:Date.now(),message:'Нет связи со сводкой цен. Используем сохранённые данные.'}
+  const direct=import('../diagnostics.mjs').then(({diagnose})=>diagnose(state.data.code,'')).catch(()=>null)
+  try{
+    const result=await onlinePrices(state.data.code)
+    record.cloud={...result.report,address}
+    const mag=Object.keys(result.items).length,five=Object.keys(result.five).length
+    const changed=applyOnline(state,result)
+    record.message='Получено цен по ингредиентам — Магнит '+mag+', Пятёрочка '+five+'. '+
+      (changed?'Новые цены применены.':mag+five?'Более новых цен нет.':'Используем сохранённые цены.')
+    if(changed)save()
+  }catch{}
+  record.direct=await Promise.race([direct,new Promise(resolve=>setTimeout(()=>resolve(null),13000))])
+  if(record.direct)record.direct.address=address
+  checks=[record,...checks].slice(0,2)
+  localStorage.setItem(checksKey,JSON.stringify(checks))
 }
 async function checkApi(){
   if(checking)return
@@ -275,6 +306,7 @@ async function checkApi(){
   checking=true;checkError='';update()
   const address=shortAddress(state.data.address)
   try{
+    if(!local)return await checkPhone(address)
     const params=new URLSearchParams({code:state.data.code,five:state.five.code||''})
     const response=await fetch('/api/diagnostics?'+params,{headers:{'X-Multichef':'1'},signal:AbortSignal.timeout(30000)})
     if(!response.ok)throw Error()
@@ -282,11 +314,11 @@ async function checkApi(){
     checks=[{...report,address},...checks].slice(0,2)
     localStorage.setItem(checksKey,JSON.stringify(checks))
   }catch{checkError='Проверка не завершена. Проверьте, запущена ли последняя версия локального сервера.'}
-  finally{checking=false;update()}
+  finally{checking=false;if(view?.type==='store')paint();else update()}
 }
 function store(){
   return `<section class="pad">${title('Мои магазины')}
-    ${local?'<div id="api-check">'+checkPanel()+'</div>':'<p class="modes">Используются сохранённые цены. Здесь можно импортировать каталог и менять цены вручную. Прямая проверка API доступна в версии для компьютера.</p>'}
+    <div id="api-check">${checkPanel()}</div>
     <h3><span class="five">5</span> Пятёрочка</h3><b>${esc(state.five.address)}</b>
     <p>${db.items.length} товаров с ценами доставки. Последний импорт — ${stamp(db.time)}. Дата каждой цены указана в каталоге. В магазине стоимость и наличие могут отличаться.</p>
     <a class="link" href="./market.html" ${local?'target="_blank" rel="noopener"':''}>Каталог и обновление цен ↗</a>
@@ -489,6 +521,19 @@ document.addEventListener('click',async e=>{
       break
     }
     case 'store':case 'filter':case 'cart':show(action);break
+    case 'retry-photo':{
+      const img=button.parentElement.querySelector('img')
+      img.hidden=false
+      img.src=recipes[img.dataset.recipe].photo
+      button.remove()
+      break
+    }
+    case 'remove-stock':{
+      const form=$('#stock')
+      form.elements.amount.value='0'
+      form.requestSubmit()
+      break
+    }
     case 'stock':show('stock',{id:k});break
     case 'reset':filters={};render();close();break
     case 'product':show('product',{id:k,five:state.preferFive||!!offers()[k].five});break
@@ -521,7 +566,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault()
   if(busy)return
   const data=Object.fromEntries(new FormData(e.target))
-  switch(e.target.id){
+  switch(e.target.getAttribute('id')){
     case 'edit':{
       const ingredients={},issue=$('#issue')
       for(const row of modal.querySelectorAll('.ingredient-edit')){
@@ -568,9 +613,10 @@ document.addEventListener('submit',e=>{
       if(view.five)state.fivePrices[view.id]=state.custom[view.id]
       save();back();break
     case 'stock':
-      if(+data.amount)state.stock[data.id]=+data.amount
-      else delete state.stock[data.id]
-      save();back();break
+      if(!Object.hasOwn(products,data.product))break
+      if(+data.amount>0)state.stock[data.product]=+data.amount
+      else delete state.stock[data.product]
+      save();back();toast(+data.amount?'Запасы сохранены':'Продукт убран из запасов');break
   }
 })
 document.addEventListener('input',e=>{
@@ -605,7 +651,16 @@ document.addEventListener('change',e=>{
   if(e.target.id==='prefer'){state.preferFive=e.target.checked;save();paint()}
   if(e.target.id==='stock-id'){view.id=e.target.value;paint()}
 })
-document.addEventListener('error',e=>{if(e.target.matches?.('.remote img'))e.target.hidden=true},true)
+document.addEventListener('error',e=>{
+  const img=e.target
+  if(!img.matches?.('.remote img'))return
+  const src=recipes[img.dataset.recipe].photo
+  const original=src.replace('/resize_cache/iblock/','/iblock/').replace('/960_640_1/','/')
+  if(img.src!==src&&img.src!==original){img.src=src;return}
+  if(img.src===src&&original!==src){img.src=original;return}
+  img.hidden=true
+  if(!img.parentElement.querySelector('.retry-photo'))img.insertAdjacentHTML('afterend','<button class="retry-photo" data-do="retry-photo">Загрузить фото</button>')
+},true)
 modal.addEventListener('cancel',e=>{e.preventDefault();back()})
 window.addEventListener('pageshow',e=>{
   if(e.persisted&&!local&&Number(localStorage.getItem('multichef.fiveImport'))>db.time)location.reload()

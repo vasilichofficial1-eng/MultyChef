@@ -1,4 +1,18 @@
 import {test} from 'node:test'
+import {applyOnline,validatePrices} from './public/online.mjs'
+test('Телефон обновляет цены только выбранного магазина и оставляет ручные значения',()=>{
+ const sample={name:'Молоко',price:7999,size:900,url:'https://magnit.ru/product/milk?shopCode=233786'}
+ const code='233786',report={time:1,five:{prices:{}},magnit:{}}
+ const state={data:{time:1,code},custom:{milk:{price:9500}},fivePrices:{}}
+ const parsed=validatePrices({time:2,code,report,items:{milk:[sample],egg:[{...sample,url:sample.url+'1'}]},fivePrices:{milk:{...sample,time:2,url:'https://5ka.ru/product/milk/'}}},code)
+ assert.deepEqual(Object.keys(parsed.items),['milk'])
+ assert.ok(applyOnline(state,parsed))
+ assert.equal(state.data.items.milk[0].price,7999)
+ assert.equal(state.custom.milk.price,9500)
+ assert.equal(state.fivePrices.milk,undefined)
+ assert.equal(applyOnline(state,parsed),false)
+ assert.throws(()=>validatePrices({code,report},'123456'))
+})
 import {diagnose} from './diagnostics.mjs'
 const sampleMilk=async()=>[{name:'Молоко',size:900,price:7999}]
 test('Отказ карты не маскирует успех другой сети и не подменяет цену сохранённой',async()=>{
