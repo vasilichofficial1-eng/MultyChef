@@ -81,12 +81,25 @@ export function priceTimes(state,db){
   const magnit=Object.values(state.data.items).some(list=>list.length)?state.data.time:0
   return {five,magnit}
 }
-export function recordCheck(state,before,db,automatic=false){
-  const after=priceTimes(state,db)
-  const result=state.priceCheck||={}
+// Check the source's response independently of changes in the price or timestamp.
+export function checkResults(state,feed,directFive,localMagnit=false){
+  const cloud=feed?.code===state.data.code?feed:null
+  const branch=state.five?.code||storeCode
+  const shop=cloud?.report.five
+  const storeOK=shop?.code===branch&&shop.prices.state==='ok'&&shop.storeItems>0&&
+    Object.values(cloud.five).some(x=>x.storeCode===branch)
+  const phoneOK=directFive?.code===branch&&!directFive.reason&&directFive.matched.length>0
+  const magnitOK=cloud&&!cloud.cached&&cloud.report.magnit.state==='ok'&&
+    cloud.time>0&&Object.keys(cloud.items).length>0
+  return {five:!!(phoneOK||storeOK),magnit:!!(localMagnit||magnitOK)}
+}
+export function recordCheck(state,db,results,checkedAt=Date.now()){
+  const times=priceTimes(state,db)
+  const checks=state.priceCheck||={}
   for(const name of ['five','magnit']){
-    const updated=after[name]>before[name]
-    if(!automatic||updated)result[name]={time:after[name],updated}
+    if(checkedAt>=(checks[name]?.checkedAt||0)){
+      checks[name]={time:times[name],ok:results[name],checkedAt}
+    }
   }
-  return result
+  return checks
 }

@@ -277,7 +277,7 @@ test('Проверка с сеансом ограничена одним зап�
  assert.equal(calls[1][1].credentials,'omit')
 })
 import {pinMagnit} from './public/shop.mjs'
-import {priceTimes,recordCheck} from './public/online.mjs'
+import {priceTimes,recordCheck,checkResults} from './public/online.mjs'
 test('Магнит только на Чапаева, в том числе при переходе со старых сохранений',()=>{
  assert.equal(initial.code,'233786')
  assert.match(initial.address,/Чапаева.*21/)
@@ -297,20 +297,39 @@ test('Магнит только на Чапаева, в том числе при
    else assert.equal(new URL(x.url).searchParams.get('shopCode'),'233786')
  }
 })
-test('У каждой сети своя отметка и время обновления. Повторные и ручные цены, акции и ошибки не меняют дату',()=>{
- const s=phoneState(),db={time:100,items:[{}]}
- s.data={items:{milk:[{}]},time:200}
- const start=priceTimes(s,db)
+const sameFeed=()=>({code:initial.code,time:200,items:{milk:[{price:7999}]},five:{},
+  report:{time:190,magnit:{state:'ok'},five:{code:storeCode,prices:{state:'error'},storeItems:0}}})
+test('Успешная проверка без изменений даёт галочку. Время цен и время проверки независимы',()=>{
+ const s=phoneState(),db={time:100,items:[{}]},feed=sameFeed()
+ s.data={code:initial.code,items:feed.items,time:feed.time}
+ assert.equal(applyOnline(s,feed),false)
  s.fivePrices={milk:{price:1,size:1,city:true,time:400},egg:{manual:true,price:99,size:10,time:500}}
- s.data.time=250
- recordCheck(s,start,db)
- assert.deepEqual(s.priceCheck,{five:{time:100,updated:false},magnit:{time:250,updated:true}})
- const next=priceTimes(s,db)
- s.fivePrices.potato={storeCode,price:5000,size:1000,time:600}
- recordCheck(s,next,db)
- assert.deepEqual(s.priceCheck,{five:{time:600,updated:true},magnit:{time:250,updated:false}})
- recordCheck(s,priceTimes(s,db),db,true)
- assert.ok(s.priceCheck.five.updated)
- recordCheck(s,priceTimes(s,db),db)
- assert.deepEqual(s.priceCheck,{five:{time:600,updated:false},magnit:{time:250,updated:false}})
+ assert.deepEqual(priceTimes(s,db),{five:100,magnit:200})
+ const success={code:storeCode,reason:'',matched:['milk']}
+ recordCheck(s,db,checkResults(s,feed,success),500)
+ assert.deepEqual(s.priceCheck,{five:{time:100,ok:true,checkedAt:500},magnit:{time:200,ok:true,checkedAt:500}})
+ recordCheck(s,db,checkResults(s,feed),600)
+ assert.equal(s.priceCheck.magnit.ok,true)
+ assert.equal(s.priceCheck.five.ok,false)
+ assert.equal(s.priceCheck.magnit.time,200)
+ recordCheck(s,db,checkResults(s),700)
+ recordCheck(s,db,checkResults(s,feed),feed.report.time)
+ assert.equal(s.priceCheck.magnit.ok,false)
+ assert.equal(s.priceCheck.magnit.time,200)
+})
+test('Старая копия после отказа сети, акции, другой магазин и пустой ответ не дают ложной галочки',()=>{
+ const s=phoneState(),feed=sameFeed()
+ const failed={five:false,magnit:false}
+ assert.deepEqual(checkResults(s,{...feed,cached:true}),failed)
+ assert.deepEqual(checkResults(s,{...feed,items:{}}),failed)
+ assert.deepEqual(checkResults(s,{...feed,code:'999999'}),failed)
+ assert.deepEqual(checkResults(s,undefined,{code:storeCode,matched:['milk'],reason:'HTTP 403'}),failed)
+ assert.deepEqual(checkResults(s,undefined,{code:storeCode,matched:[]},true),{five:false,magnit:true})
+ feed.report.five={code:storeCode,prices:{state:'ok'},storeItems:1}
+ feed.five={milk:{delivery:true},pasta:{city:true}}
+ assert.equal(checkResults(s,feed).five,false)
+ feed.five.milk={storeCode}
+ assert.equal(checkResults(s,feed).five,true)
+ s.five.code='ZZZZ'
+ assert.equal(checkResults(s,feed).five,false)
 })

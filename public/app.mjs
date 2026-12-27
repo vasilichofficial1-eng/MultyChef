@@ -1,7 +1,7 @@
 import {local,delivery,readCatalog} from './platform.mjs'
 import {collectPrices} from './phone.mjs'
 import {storeCode,validPromo,weekly} from './five-source.mjs'
-import {onlinePrices,applyOnline,expirePromos,priceTimes,recordCheck} from './online.mjs'
+import {onlinePrices,applyOnline,expirePromos,priceTimes,recordCheck,checkResults} from './online.mjs'
 import {manual} from './sources.mjs'
 import {products} from './products.mjs'
 import {keywords,parsePantry} from './pantry.mjs'
@@ -294,8 +294,8 @@ function checkPanel(){
   function row(name,title,mark,address){
     const time=times[name]
     const last=state.priceCheck?.[name]
-    const success=last&&time>last.time||last?.updated
-    const status=checking?'Проверяем':!last?'':success?'Обновлено':'Без обновлений'
+    const success=last?.ok
+    const status=checking?'Проверяем':success==null?'':success?'Проверка прошла':'Проверить не удалось'
     const date=time?new Date(time).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Пока нет данных'
     return `<div class="price-check-row">
       <span class="${name}">${mark}</span>
@@ -314,14 +314,16 @@ async function localData(path,args,signal){
 }
 async function updateMagnit(){
   const data=await localData('catalog',{code:initial.code},AbortSignal.timeout(90000))
-  if(data.code===initial.code&&data.time>state.data.time&&Object.keys(data.items).length){
+  if(data.code!==initial.code||!(data.time>0)||!Object.values(data.items).some(list=>list.length))return false
+  if(data.time>state.data.time){
     state.data={...data,address:initial.address}
     pinMagnit(state,initial)
   }
+  return true
 }
 async function updateFive(){
   const search=local?(code,id,q,signal)=>localData('five-search',{code,id,q},signal):(await import('../five.mjs')).fiveSearch
-  await collectPrices(state,{search,signal:AbortSignal.timeout(180000),progress(report,id){
+  return collectPrices(state,{search,signal:AbortSignal.timeout(180000),progress(report,id){
     if(!id){localStorage.setItem(key,JSON.stringify(state));return}
     if(!report.checked)return
     progressText=' '+report.checked+'/'+report.total
@@ -331,13 +333,12 @@ async function updateFive(){
 }
 async function checkPrices(){
   if(checking)return
-  const before=priceTimes(state,db)
   checking=true
   progressText=''
   $('#price-check').innerHTML=checkPanel()
   try{
-    await Promise.allSettled([syncCatalog(),updateFive(),...(local?[updateMagnit()]:[])])
-    recordCheck(state,before,db)
+    const [feed,five,magnit]=await Promise.allSettled([syncCatalog(),updateFive(),local&&updateMagnit()])
+    recordCheck(state,db,checkResults(state,feed.value,five.value,magnit.value))
     save()
   }finally{
     checking=false
@@ -716,14 +717,14 @@ modal.addEventListener('click',e=>{
 let syncPending
 function syncCatalog(){
   if(syncPending)return syncPending
-  const before=priceTimes(state,db)
   syncPending=onlinePrices(initial.code).then(result=>{
     const changed=applyOnline(state,result)
     state.lastSync=Date.now()
-    if(!checking)recordCheck(state,before,db,true)
+    if(!checking)recordCheck(state,db,checkResults(state,result),result.report.time)
     localStorage.setItem(key,JSON.stringify(state))
     if(changed&&tab!==2)cards()
     if(modal.open&&['store','recipe','cart'].includes(view?.type)&&!checking)paint()
+    return result
   }).catch(()=>{}).finally(()=>{syncPending=null})
   return syncPending
 }
