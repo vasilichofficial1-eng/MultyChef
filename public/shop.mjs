@@ -12,7 +12,7 @@ export function fiveOffers(db){
      const offer=asOffer(item,id)
      if(offer)matches.push(offer)
    }
-   result[id]=matches.sort((a,b)=>wanted.indexOf(a.sku)-wanted.indexOf(b.sku))
+   result[id]=matches.sort((a,b)=>(b.time||0)-(a.time||0)||wanted.indexOf(a.sku)-wanted.indexOf(b.sku))
  }
  return result
 }
@@ -42,6 +42,8 @@ export function prices(state,initial){
  return result
 }
 export function origin(o){
+ if(o.city)return 'Пятёрочка · акция в Тихорецке до '+new Date(o.until-1).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
+ if(o.storeCode)return 'Пятёрочка · '+o.storeCode
  if(o.estimate)return 'Ориентир без магазина'
  if(o.reserve)return 'Магнит · '+o.reserve
  if(o.reference)return 'Пятёрочка · адрес не подтверждён'

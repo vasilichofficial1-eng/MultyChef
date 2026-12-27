@@ -1,5 +1,6 @@
 import {fiveStores,fiveSearch} from './five.mjs'
 import {search} from './magnit.mjs'
+import {storeCode,storeName} from './public/five-source.mjs'
 
 function failure(e){
   const code=e.cause?.code||e.code
@@ -31,7 +32,7 @@ async function checkFive(code,services,address){
   const target=code||store?.code
   const result=target?await prices(()=>services.fiveSearch(target,'milk','молоко'))
     :{state:'skipped',message:'Цены не проверены без кода магазина'}
-  return {map,shop:store?.address||code,prices:result}
+  return {map,shop:store?.address||(code===storeCode?storeName:code),code:target,prices:result}
 }
 export async function diagnose(magnitCode,fiveCode,services={search,fiveSearch,fiveStores},address){
   const [five,magnit]=await Promise.all([

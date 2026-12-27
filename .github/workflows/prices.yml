@@ -8,6 +8,9 @@ on:
     paths:
       - '.github/workflows/prices.yml'
       - 'refresh-prices.mjs'
+      - 'public/five-catalog.json'
+      - 'public/sku.mjs'
+      - 'city-prices.mjs'
 permissions:
   contents: write
 concurrency:
