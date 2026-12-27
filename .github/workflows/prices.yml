@@ -11,6 +11,8 @@ on:
       - 'public/five-catalog.json'
       - 'public/sku.mjs'
       - 'city-prices.mjs'
+      - 'five-browser.mjs'
+      - 'public/five-source.mjs'
 permissions:
   contents: write
 concurrency:
@@ -27,6 +29,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        continue-on-error: true
       - run: node refresh-prices.mjs
       - name: Обновить отчёт
         env:

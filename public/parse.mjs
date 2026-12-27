@@ -22,7 +22,7 @@ export function parseCatalog(text){
      const amounts=lines.slice(i,i+10).join(' ')
      const vals=[...amounts.matchAll(/цена\s*(\d{1,5})(?:[,. ](\d\d))?\s*₽/gi)]
      if(!vals.length)continue
-     const multi=/от \d+ (шт|кг)/i.test(lines.slice(i-5,i).join(' '))
+     const multi=/от \d+ (шт|кг)/i.test(lines.slice(Math.max(0,i-5),i).join(' '))
      const best=/старая/i.test(lines[i])&&vals.length>1&&!multi?vals[1]:vals[0]
      add(lines[i-2],lines[i-1],+best[1]*100+Number(best[2]||0))
    }
