@@ -257,3 +257,22 @@ test('Ответ поиска Пятёрочки проверяется по м�
  body.store_code='OTHER'
  await assert.rejects(fiveSearch(storeCode,'milk','молоко'),/store/)
 })
+test('Проверка с сеансом ограничена одним запросом молока, обычный поиск остаётся гостевым',async t=>{
+ const {checkMilkSession}=await import('./five.mjs')
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async(u,o)=>{
+   calls.push([new URL(u),o])
+   return Response.json({products:[]})
+ })
+ await checkMilkSession()
+ await fiveSearch(storeCode,'milk','молоко')
+ assert.equal(calls.length,2)
+ const [[url,options]]=calls
+ assert.equal(url.origin,'https://5d.5ka.ru')
+ assert.equal(url.pathname,'/api/catalog/v3/stores/3A8H/search')
+ assert.equal(url.searchParams.get('q'),'молоко')
+ assert.equal(options.credentials,'include')
+ assert.equal(options.redirect,'error')
+ assert.equal(options.referrerPolicy,'no-referrer')
+ assert.equal(calls[1][1].credentials,'omit')
+})

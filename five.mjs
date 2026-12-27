@@ -1,10 +1,12 @@
 import {packageSize} from './magnit.mjs'
 import {products} from './public/products.mjs'
 const base='https://5d.5ka.ru/api'
-async function read(endpoint,abort){
+async function read(endpoint,abort,session=false){
   const timeout=AbortSignal.timeout(12000)
   const signal=abort&&AbortSignal.any?AbortSignal.any([abort,timeout]):timeout
-  const r=await fetch(base+endpoint,{signal,credentials:'omit',cache:'no-store'})
+  const options={signal,credentials:'omit',cache:'no-store'}
+  if(session)Object.assign(options,{credentials:'include',mode:'cors',redirect:'error',referrerPolicy:'no-referrer'})
+  const r=await fetch(base+endpoint,options)
   if(!r.ok)throw Error(String(r.status))
   return r.json()
 }
@@ -16,8 +18,15 @@ export async function fiveStores(){
     .filter(s=>typeof s.address==='string'&&/^[A-Z0-9]{3,8}$/.test(s.code))
     .sort((a,b)=>Number(/краснооктябр/i.test(b.address))-Number(/краснооктябр/i.test(a.address)))
 }
-export async function fiveSearch(code,id,q,abort){
-  const d=await read('/catalog/v3/stores/'+code+'/search?'+new URLSearchParams({q,mode:'store',offset:0,limit:25,include_restrict:true}),abort)
+export function fiveSearch(code,id,q,abort){
+  return searchCatalog(code,id,q,abort,false)
+}
+// Only an explicit user action can request this one read-only product search.
+export function checkMilkSession(){
+  return searchCatalog('3A8H','milk','молоко',undefined,true)
+}
+async function searchCatalog(code,id,q,abort,session){
+  const d=await read('/catalog/v3/stores/'+code+'/search?'+new URLSearchParams({q,mode:'store',offset:0,limit:25,include_restrict:true}),abort,session)
   const list=d?.products||d?.items||d?.data?.products
   if(!Array.isArray(list))throw Error('format')
   const source=d.store_code||d.sap_code||d.store?.sap_code

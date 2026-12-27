@@ -290,7 +290,27 @@ const note=()=>`<div class="status" role="status">${busy?icon('LoaderCircle',16)
 const findForm=(id,value)=>`<form id="${id}" class="find"><input name="q" aria-label="Поиск по каталогу" minlength="3" maxlength="100" required value="${esc(value)}"><button class="primary" aria-label="Найти">${icon('Search',18)}</button></form>`
 const checksKey='multichef.apiChecks'
 let checks=JSON.parse(localStorage.getItem(checksKey)||'[]'),checking=false,checkError=''
-let phoneRun=null
+let phoneRun=null,sessionStatus=''
+async function testSession(){
+  if(checking||phoneRun||local)return
+  checking=true
+  sessionStatus='Запрашиваем цену молока…'
+  paint()
+  try{
+    const {checkMilkSession}=await import('../five.mjs')
+    const rows=await checkMilkSession()
+    const sample=savePrice(state,'milk',rows)
+    const item=sample||rows[0]
+    sessionStatus=item?`Ответ получен · ${item.name} · ${qty('milk',item.size)} · ${rub(item.price)}. ${sample?'Цена сохранена.':'Выбранная цена оставлена без изменений.'} Использование сеанса не подтверждено.`:'Магазин ответил. Подходящих цен нет.'
+    if(sample)save()
+  }catch(e){
+    sessionStatus=/^\d{3}$/.test(e.message)?'Магазин ответил HTTP '+e.message+'. Цены не изменились.':
+      e.name==='TimeoutError'?'Время ожидания истекло.':'Браузер не получил доступ к ответу магазина. Код HTTP неизвестен. Цены не изменились.'
+  }finally{
+    checking=false
+    if(view?.type==='store')paint()
+  }
+}
 function phonePanel(){
   if(local)return ''
   const report=phoneRun?phoneRun.report:state.lastPhone
@@ -306,6 +326,12 @@ function phonePanel(){
       ${report?.reason?`<small class="phone-error">${esc(report.reason)}. Ранее сохранённые цены остаются в приложении.</small>`:''}
       ${recent.length?`<small>С телефона сохранено · ${recent.length}. Последняя цена · ${stamp(Math.max(...recent.map(x=>x.time)))}</small>`:''}
     </div>
+    <details ${sessionStatus?'open':''}>
+      <summary>Проверка после входа на 5ka.ru</summary>
+      <small>Войдите на <a href="https://5ka.ru/" target="_blank" rel="noopener noreferrer">5ka.ru</a> в этом браузере. Для одного запроса «молоко» браузер сможет использовать сеанс магазина, если это разрешено. Данные входа в GitHub не отправляются.</small>
+      <button class="soft wide" data-do="session-test" ${checking||phoneRun?'disabled':''}>Проверить цену после входа</button>
+      <small role="status">${esc(sessionStatus)}</small>
+    </details>
   </div>`
 }
 async function loadPhone(){
@@ -675,6 +701,7 @@ document.addEventListener('click',async e=>{
     }
     case 'refresh':refresh(state.data);break
     case 'diagnose':checkApi();break
+    case 'session-test':testSession();break
     case 'load-phone':loadPhone();break
     case 'stop-phone':phoneRun?.controller.abort();break
     case 'phone-lookup':phoneLookup();break
