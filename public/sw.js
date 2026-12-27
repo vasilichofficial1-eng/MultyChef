@@ -1,9 +1,9 @@
 const prefix='multichef-'+self.registration.scope+'-'
-const version=prefix+'4'
+const version=prefix+'5'
 const files=['./','index.html','market.html','market.mjs','parse.mjs','platform.mjs','catalog.css','style.css',
  'manifest.webmanifest','logo.svg','icon-192.png','icon-512.png','apple-touch-icon.png',
  'dishes.png','manrope-cyrillic-wght-normal.woff2','manrope-latin-wght-normal.woff2',
- 'app.mjs','app.mjs?v=4','five-source.mjs','preview-index.mjs',...Array.from({length:13},(_,i)=>'preview-'+i+'.bin'),'photos.mjs','online.mjs','calc.mjs','catalog.mjs','extra.mjs','icons.mjs','methods.mjs','pantry.mjs','products.mjs','recipes.mjs',
+ 'app.mjs','app.mjs?v=5','phone.mjs','five-source.mjs','preview-index.mjs',...Array.from({length:13},(_,i)=>'preview-'+i+'.bin'),'photos.mjs','online.mjs','calc.mjs','catalog.mjs','extra.mjs','icons.mjs','methods.mjs','pantry.mjs','products.mjs','recipes.mjs',
  'shop.mjs','sku.mjs','sources.mjs','snapshot.json','five-catalog.json']
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

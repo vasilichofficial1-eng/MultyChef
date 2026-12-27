@@ -1,6 +1,6 @@
 import {products} from './products.mjs'
 import {estimates} from './extra.mjs'
-import {validPromo} from './five-source.mjs'
+import {storeCode,validPromo} from './five-source.mjs'
 import skuList from './sku.mjs'
 export function fiveOffers(db){
  const result={}
@@ -45,7 +45,7 @@ export function prices(state,initial){
 }
 export function origin(o){
  if(o.city)return 'Пятёрочка · акция в Тихорецке до '+new Date(o.until-1).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
- if(o.storeCode)return 'Пятёрочка · '+o.storeCode
+ if(o.storeCode)return 'Пятёрочка · '+(o.storeCode===storeCode?'Краснооктябрьская, 48А':o.storeCode)
  if(o.estimate)return 'Ориентир без магазина'
  if(o.reserve)return 'Магнит · '+o.reserve
  if(o.reference)return 'Пятёрочка · адрес не подтверждён'

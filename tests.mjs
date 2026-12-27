@@ -193,3 +193,67 @@ test('Скидка от трёх килограммов не применяет�
  assert.equal(parseCatalog(card)[0].price,4999)
  assert.equal(parseCatalog(card.replace('% от 3 кг','-10%'))[0].price,4499)
 })
+
+import {collectPrices,savePrice} from './public/phone.mjs'
+import {fiveSearch} from './five.mjs'
+const phoneState=()=>({five:{code:''},custom:{},fivePrices:{},data:initial,chosen:{},preferFive:true})
+const milkRow={name:'Молоко 2,5% 900 мл',size:900,price:8299,sku:'3956584',unit:'мл',time:Date.now(),five:true,storeCode}
+test('Телефон останавливается на 403 и сохраняет уже полученное, GitHub обновляет Магнит отдельно',async()=>{
+ const state=phoneState(),calls=[]
+ const result=await collectPrices(state,{signal:new AbortController().signal,progress(){},delay:0,search:async(code,id,q)=>{
+   calls.push(q)
+   assert.equal(code,storeCode)
+   if(id==='milk')return [milkRow]
+   throw Error('403')
+ }})
+ assert.deepEqual(calls,['молоко','Картофель'])
+ assert.deepEqual(result.matched,['milk'])
+ assert.match(result.reason,/403/)
+ assert.equal(state.fivePrices.milk.price,8299)
+ applyOnline(state,{code:initial.code,time:initial.time+1,items:{milk:[{price:8000}]},five:{milk:{...milkRow,storeCode:undefined,delivery:true,time:milkRow.time+1,price:9550}}})
+ assert.equal(state.data.items.milk[0].price,8000)
+ assert.equal(prices(state,initial).milk.price,8299)
+})
+test('При 429, отмене или сбое загрузки телефон оставляет прежние цены',async()=>{
+ for(const error of ['429','401','сеть','cancel']){
+  const state=phoneState(),controller=new AbortController()
+  state.fivePrices.milk=milkRow
+  let calls=0
+  const result=await collectPrices(state,{signal:controller.signal,progress(){},delay:0,search:async()=>{
+    calls++
+    if(error==='cancel'){controller.abort();return [{...milkRow,price:1}]}
+    throw Error(error)
+  }})
+  assert.equal(calls,error==='сеть'?2:1)
+  assert.ok(result.reason)
+  assert.equal(state.fivePrices.milk.price,8299)
+ }
+})
+test('С телефона учитываются выбранный магазин, название, единицы, артикул и ручная цена',()=>{
+ const state=phoneState()
+ for(const changes of [{storeCode:'OTHER'},{unit:'г'},{name:'Молоко сухое 2,5%',sku:'123'}]){
+   assert.equal(savePrice(state,'milk',[{...milkRow,...changes}]),undefined)
+ }
+ state.custom.milk={manual:true,price:9000}
+ assert.equal(savePrice(state,'milk',[milkRow]),undefined)
+ state.custom.milk={five:true,sku:'3956584',size:900,price:9700}
+ assert.equal(savePrice(state,'milk',[{...milkRow,size:1000}]),undefined)
+ assert.equal(savePrice(state,'milk',[{...milkRow,sku:'111'}]),undefined)
+ assert.equal(savePrice(state,'milk',[milkRow]).price,8299)
+ assert.equal(state.custom.milk.price,8299)
+})
+test('Ответ поиска Пятёрочки проверяется по магазину и фасовке',async t=>{
+ const item={name:'Молоко 2.5% 900мл',price:'82.99',plu:'3956584'}
+ const body={store_code:storeCode,products:[item,{...item,is_available:false},{...item,store_code:'OTHER'},{...item,price:0}]}
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+   assert.ok(url.includes('/stores/3A8H/search?'))
+   assert.equal(options.credentials,'omit')
+   return Response.json(body)
+ })
+ const rows=await fiveSearch(storeCode,'milk','молоко')
+ assert.equal(rows.length,1)
+ assert.equal(rows[0].price,8299)
+ assert.equal(rows[0].size,900)
+ body.store_code='OTHER'
+ await assert.rejects(fiveSearch(storeCode,'milk','молоко'),/store/)
+})

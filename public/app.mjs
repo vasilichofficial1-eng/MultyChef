@@ -1,4 +1,5 @@
 import {local,delivery,readCatalog} from './platform.mjs'
+import {collectPrices,savePrice} from './phone.mjs'
 import {storeCode,validPromo,weekly} from './five-source.mjs'
 import {onlinePrices,applyOnline,expirePromos} from './online.mjs'
 import {manual} from './sources.mjs'
@@ -289,6 +290,73 @@ const note=()=>`<div class="status" role="status">${busy?icon('LoaderCircle',16)
 const findForm=(id,value)=>`<form id="${id}" class="find"><input name="q" aria-label="Поиск по каталогу" minlength="3" maxlength="100" required value="${esc(value)}"><button class="primary" aria-label="Найти">${icon('Search',18)}</button></form>`
 const checksKey='multichef.apiChecks'
 let checks=JSON.parse(localStorage.getItem(checksKey)||'[]'),checking=false,checkError=''
+let phoneRun=null
+function phonePanel(){
+  if(local)return ''
+  const report=phoneRun?phoneRun.report:state.lastPhone
+  const recent=Object.values(state.fivePrices).filter(x=>x.phone&&x.storeCode===storeCode)
+  const status=report?`<small>${phoneRun?'Проверяю · '+esc(phoneRun.name):stamp(report.time)} · проверено ${report.checked} из ${report.total} · обновлено ${report.matched.length}</small>`:''
+  return `<div class="phone-prices">
+    <b>Пятёрочка · Краснооктябрьская, 48А</b>
+    <small>Прямой запрос с телефона по ингредиентам. Оставьте приложение открытым на время загрузки.</small>
+    ${phoneRun?`<progress value="${report?.checked||0}" max="${report?.total||ids.length}"></progress>
+      <button class="soft wide" data-do="stop-phone">Остановить</button>`:
+      `<button class="primary wide" data-do="load-phone" ${checking?'disabled':''}>${icon('RefreshCw',17)}Загрузить цены Пятёрочки</button>`}
+    <div role="status">${status}
+      ${report?.reason?`<small class="phone-error">${esc(report.reason)}. Ранее сохранённые цены остаются в приложении.</small>`:''}
+      ${recent.length?`<small>С телефона сохранено · ${recent.length}. Последняя цена · ${stamp(Math.max(...recent.map(x=>x.time)))}</small>`:''}
+    </div>
+  </div>`
+}
+async function loadPhone(){
+  if(local||phoneRun||checking)return
+  const run=phoneRun={controller:new AbortController(),name:'Подключение'}
+  const update=()=>{if($('#phone-panel'))$('#phone-panel').innerHTML=phonePanel()}
+  update()
+  if($('#api-check'))$('#api-check').innerHTML=checkPanel()
+  try{
+    const {fiveSearch}=await import('../five.mjs')
+    const result=await collectPrices(state,{search:fiveSearch,signal:run.controller.signal,
+      progress(report,id){
+        run.report=report
+        if(id)run.name=products[id].name
+        else{
+          state.lastPhone={...report,reason:'Обновление прервано'}
+          localStorage.setItem(key,JSON.stringify(state))
+        }
+        update()
+      }})
+    state.lastPhone=result
+    if(view?.type!=='store')toast(result.reason||'Цены Пятёрочки обновлены · '+result.matched.length)
+  }catch{
+    state.lastPhone={time:Date.now(),checked:0,total:ids.length,matched:[],...run.report,reason:'Не удалось завершить загрузку'}
+  }finally{
+    phoneRun=null
+    save()
+    if(modal.open&&['store','recipe','cart'].includes(view?.type))paint()
+  }
+}
+async function phoneLookup(){
+  if(phoneRun||checking||local||busy){toast('Дождитесь окончания загрузки');return}
+  const page=view,query=$('#offers input').value.trim()
+  if(query.length<3){toast('Введите хотя бы три буквы');return}
+  busy=true
+  page.q=query
+  status='Запрашиваем цены магазина…'
+  paint()
+  try{
+    const {fiveSearch}=await import('../five.mjs')
+    const rows=await fiveSearch(storeCode,page.id,query)
+    if(view!==page)return
+    page.options=rows.map(x=>({...x,phone:true,online:true}))
+    status=rows.length?'Цены магазина · выберите товар и фасовку':'Нет товаров с подходящей фасовкой'
+  }catch(e){
+    if(view===page)status=/^\d{3}$/.test(e.message)?'Магазин ответил HTTP '+e.message+'. Цены сохранены.':'Не удалось получить цены магазина.'
+  }finally{
+    busy=false
+    if(view===page)paint()
+  }
+}
 function checkReport(record){
   const {five,magnit,time,address}=record
   const row=(name,result)=>`<div class="api-row"><b>${name}</b>
@@ -302,7 +370,7 @@ function checkReport(record){
 }
 function sourceStatus(five){
  const d=five.delivery,p=five.promotions,w=five.website
- return `<p>Пятёрочка · магазин на Краснооктябрьской, 48А<br>${five.storeItems?'Получено цен — '+five.storeItems:esc(five.prices.message)}</p>
+ return `<p>Пятёрочка · запрос с GitHub<br>${five.storeItems?'Получено цен — '+five.storeItems:esc(five.prices.message)}</p>
   ${d?`<p>Сохранённые цены доставки · ${Number(d.count)} из ${ids.length}<br><small>Последний импорт · ${stamp(d.time)} · обновлено ${Number(d.latest)}</small></p>`:''}
   ${w?`<small>Проверка доставки · ${esc(w.message)}${w.count?' · '+Number(w.count):''}</small>`:''}
   ${p?`<p>Акции Тихорецка · ${p.ok?(p.until>Date.now()?'подходит '+Number(p.count)+' из '+Number(p.total):'срок истёк'):'нет свежих данных'}</p>`:''}`
@@ -311,19 +379,20 @@ function showReport(record){
   if(!record.mobile)return checkReport(record)
   return `<b>Онлайн-загрузка · ${esc(new Date(record.checked).toLocaleTimeString('ru-RU'))}</b>
     <p>${esc(record.message)}</p>
+    ${record.direct?`<p><b>Пятёрочка · с телефона</b><br>${record.direct.five.prices.state==='ok'?'Есть ответ на запрос «молоко». '+(record.sample?'Цена сохранена для рецептов.':'Проверьте товар и фасовку.'):esc(record.direct.five.prices.message)+'. Сохранённые цены остаются в приложении.'}</p>`:'<small>Нет результата прямой проверки.</small>'}
     ${record.cloud?'<b>GitHub · '+stamp(record.cloud.time)+'</b>'+sourceStatus(record.cloud.five)+'<details><summary>Ответы API магазинов</summary>'+checkReport(record.cloud)+'</details>':''}
-    ${record.direct?'<details><summary>Прямой запрос с телефона</summary>'+checkReport(record.direct)+'<small>Браузер может блокировать доступ к другой сети. Повторите с VPN и без него.</small></details>':''}`
+    ${record.direct?'<details><summary>Прямой запрос с телефона</summary>'+checkReport(record.direct)+'<small>Это пробный поиск молока. Цены «Магнита» загружаются отдельно через GitHub.</small></details>':''}`
 }
 function checkPanel(){
-  return `<button class="soft wide" data-do="diagnose" ${checking?'disabled':''}>${icon(checking?'LoaderCircle':'RefreshCw',17)}${checking?'Проверяем API…':'Проверить API'}</button>
+  return `<button class="soft wide" data-do="diagnose" ${checking||phoneRun?'disabled':''}>${icon(checking?'LoaderCircle':'RefreshCw',17)}${checking?'Проверяем API…':'Проверить API'}</button>
     <div role="status">${checkError?'<p class="warning">'+esc(checkError)+'</p>':''}
     ${checks.length?'<div class="api-result">'+showReport(checks[0])+'</div>':''}</div>
     ${checks[1]?'<details><summary>Предыдущая проверка</summary>'+showReport(checks[1])+'</details>':''}
-    <small>${local?'Проверяем поиск молока без изменения цен. Для сравнения повторите проверку с VPN и без него на этом компьютере. Ошибка 403 сама по себе не указывает причину отказа.':'Проверяем прямое подключение и скачиваем свежую сводку. GitHub опрашивает магазины каждые 6 часов. Новые цены применяются автоматически. Ручные цены сохраняются.'}</small>`
+    <small>${local?'Проверяем поиск молока без изменения цен. Для сравнения повторите проверку с VPN и без него на этом компьютере. Ошибка 403 сама по себе не указывает причину отказа.':'Загружаем сводку GitHub и проверяем поиск молока с телефона. Подходящую цену молока сохраняем. GitHub опрашивает магазины каждые 6 часов. Ручные цены остаются в приоритете.'}</small>`
 }
 async function checkPhone(address){
   const record={mobile:true,checked:Date.now(),message:'Нет связи со сводкой цен. Используем сохранённые данные.'}
-  const direct=import('../diagnostics.mjs').then(({diagnose})=>diagnose(state.data.code,state.five.code||storeCode)).catch(()=>null)
+  const direct=import('../diagnostics.mjs').then(({probePhone})=>probePhone(state.data.code,state.five.code||storeCode)).catch(()=>null)
   try{
     const result=await onlinePrices(state.data.code)
     record.cloud={...result.report,address}
@@ -333,15 +402,20 @@ async function checkPhone(address){
     record.message='Сводка загружена. Магнит · '+mag+(result.cached?' (сохранено)':'')+'. Пятёрочка · '+five+' с учётом сохранённых цен.'
     save()
   }catch{}
-  record.direct=await Promise.race([direct,new Promise(resolve=>setTimeout(()=>resolve(null),4500))])
-  if(record.direct)record.direct.address=address
+  const probe=await direct
+  if(probe){
+    record.direct={...probe.report,address}
+    record.sample=!!savePrice(state,'milk',probe.rows)
+    if(record.sample)save()
+  }
   checks=[record,...checks].slice(0,2)
   localStorage.setItem(checksKey,JSON.stringify(checks))
 }
 async function checkApi(){
-  if(checking)return
+  if(checking||phoneRun)return
   const update=()=>{if($('#api-check'))$('#api-check').innerHTML=checkPanel()}
   checking=true;checkError='';update()
+  if($('#phone-panel'))$('#phone-panel').innerHTML=phonePanel()
   const address=shortAddress(state.data.address)
   try{
     if(!local)return await checkPhone(address)
@@ -365,6 +439,7 @@ function promoPanel(){
 }
 function store(){
   return `<section class="pad">${title('Мои магазины')}
+    <div id="phone-panel">${phonePanel()}</div>
     <div id="api-check">${checkPanel()}</div>
     ${state.lastSync?`<small>Последняя загрузка с GitHub · ${stamp(state.lastSync)}</small>`:''}
     ${promoPanel()}
@@ -404,9 +479,10 @@ function product(){
     ${five?`<details><summary>Вставить цену с сайта</summary><p><a target="_blank" rel="noopener" href="https://5ka.ru/search/?text=${encodeURIComponent(p.query)}">Найти на 5ka.ru ↗</a> · Скопируйте текст страницы товара целиком и вставьте ниже. Адрес магазина проверьте на сайте.</p>
     <textarea id="paste" maxlength="80000" placeholder="Вставьте текст карточки с названием, весом и ценой" aria-label="Карточка Пятёрочки"></textarea><p id="parsed"></p></details>`:''}
     ${findForm('offers',view.q||p.query)}
+    ${five&&!local?`<button class="soft wide" data-do="phone-lookup" ${busy?'disabled':''}>Найти на Краснооктябрьской, 48А</button>`:''}
     ${five&&!state.five.code?`<small>Поиск среди ${db.items.length} товаров с подходящей единицей измерения. Проверьте, подходит ли продукт для рецепта.</small>`:''}
     ${note()}
-    ${list.map((item,i)=>`<button class="choice" data-do="pick" data-id="${i}"><span>${esc(item.name)}<small>${item.city?origin(item)+' · ':item.reference?'Без подтверждённого адреса · ':''}${qty(id,item.size)} · ${rub(item.price*(p.unit==='шт'?1:100)/item.size)} за ${p.unit==='шт'?'штуку':'100 '+p.unit}</small></span><strong>${rub(item.price)}</strong>${icon(selected&&item.sku===o.sku?'CircleCheck':'ChevronRight',18)}</button>`).join('')}
+    ${list.map((item,i)=>`<button class="choice" data-do="pick" data-id="${i}"><span>${esc(item.name)}<small>${item.city||item.storeCode?esc(origin(item))+' · ':item.reference?'Без подтверждённого адреса · ':''}${qty(id,item.size)} · ${rub(item.price*(p.unit==='шт'?1:100)/item.size)} за ${p.unit==='шт'?'штуку':'100 '+p.unit}</small></span><strong>${rub(item.price)}</strong>${icon(selected&&item.sku===o.sku?'CircleCheck':'ChevronRight',18)}</button>`).join('')}
     <details ${!list.length?'open':''}><summary>Указать цену вручную</summary>
     <form id="manual"><label class="field">Название товара<input name="label" maxlength="160" value="${esc(selected?o.name:p.name)}" required></label>${field('В упаковке, '+p.unit,'size',selected?o.size:'',1)}
     ${field('Цена упаковки, ₽','price',selected?o.price/100:'',0.01,100000,0.01)}
@@ -491,7 +567,7 @@ function market(){
  <div class="price-row"><b>Продукт</b><b>Пятёрочка</b><b>Магнит</b></div>
  <div class="shelf">${ids.map(id=>{
  const five=state.fivePrices[id],mag=state.custom[id]&&!state.custom[id].five?state.custom[id]:state.data.items[id]?.find(v=>v.sku===state.chosen[id])||state.data.items[id]?.[0]
- const cell=(o,selected)=>o?`<span>${selected?'✓ ':''}${rub(o.price)}<small>${qty(id,o.size)}${o.city?' · акция':o.reference?' · без адреса':''}</small></span>`:'<span class="link">+ Цена</span>'
+ const cell=(o,selected)=>o?`<span>${selected?'✓ ':''}${rub(o.price)}<small>${qty(id,o.size)}${o.phone?' · магазин':o.city?' · акция':o.reference?' · без адреса':''}</small></span>`:'<span class="link">+ Цена</span>'
  return `<div class="price-row" data-key="${id}"><b>${products[id].name}</b><button data-do="five-price" data-id="${id}">${cell(five,current[id].five)}</button><button data-do="mag-price" data-id="${id}">${cell(mag,!current[id].five)}</button></div>`
  }).join('')}</div></section>`
 }
@@ -599,6 +675,9 @@ document.addEventListener('click',async e=>{
     }
     case 'refresh':refresh(state.data);break
     case 'diagnose':checkApi();break
+    case 'load-phone':loadPhone();break
+    case 'stop-phone':phoneRun?.controller.abort();break
+    case 'phone-lookup':phoneLookup();break
     case 'choose':refresh(shops[id]);break
     case 'five':request('five',{},'Запрашиваем карту «Пятёрочки»…',list=>{
       view.fiveList=list;status=list.length?'Выберите адрес':'Магазины не найдены'
@@ -733,7 +812,7 @@ modal.addEventListener('click',e=>{
 })
 let syncPending=false
 async function syncCatalog(){
-  if(syncPending||checking||state.data.code!==initial.code)return
+  if(syncPending||checking||phoneRun||state.data.code!==initial.code)return
   syncPending=true
   try{
     const result=await onlinePrices(state.data.code)

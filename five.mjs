@@ -1,8 +1,10 @@
 import {packageSize} from './magnit.mjs'
 import {products} from './public/products.mjs'
 const base='https://5d.5ka.ru/api'
-async function read(endpoint){
-  const r=await fetch(base+endpoint,{signal:AbortSignal.timeout(12000)})
+async function read(endpoint,abort){
+  const timeout=AbortSignal.timeout(12000)
+  const signal=abort&&AbortSignal.any?AbortSignal.any([abort,timeout]):timeout
+  const r=await fetch(base+endpoint,{signal,credentials:'omit',cache:'no-store'})
   if(!r.ok)throw Error(String(r.status))
   return r.json()
 }
@@ -14,14 +16,22 @@ export async function fiveStores(){
     .filter(s=>typeof s.address==='string'&&/^[A-Z0-9]{3,8}$/.test(s.code))
     .sort((a,b)=>Number(/краснооктябр/i.test(b.address))-Number(/краснооктябр/i.test(a.address)))
 }
-export async function fiveSearch(code,id,q){
-  const d=await read('/catalog/v3/stores/'+code+'/search?'+new URLSearchParams({q,mode:'store',offset:0,limit:25,include_restrict:true}))
+export async function fiveSearch(code,id,q,abort){
+  const d=await read('/catalog/v3/stores/'+code+'/search?'+new URLSearchParams({q,mode:'store',offset:0,limit:25,include_restrict:true}),abort)
   const list=d?.products||d?.items||d?.data?.products
   if(!Array.isArray(list))throw Error('format')
-  return list.filter(i=>i.is_available!==false).map(i=>{
-    const name=i.name||i.title||'',sku=String(i.plu||i.id)
-    const price=Math.round(Number(i.price||i.prices?.discount||i.prices?.regular)*100)
-    const size=packageSize({name},products[id].unit)||packageSize({name:String(i.size||i.property_clarification||i.unit||'')},products[id].unit)
-    return {name,price,size,sku,five:true,time:Date.now(),url:'https://5ka.ru/product/'+encodeURIComponent(sku)+'/'}
-  }).filter(x=>x.size>0&&x.price>0&&/^\d+$/.test(x.sku))
+  const source=d.store_code||d.sap_code||d.store?.sap_code
+  if(source&&String(source)!==code)throw Error('store')
+  const unit=products[id].unit
+  return list.filter(i=>i&&i.is_available!==false&&i.in_stock!==false).map(i=>{
+    const shop=i.store_code||i.sap_code||i.store?.sap_code
+    if(shop&&String(shop)!==code)return null
+    const name=String(i.name||i.title||'').trim(),sku=String(i.plu||i.id)
+    const raw=i.price?.value??i.price??i.prices?.discount??i.prices?.regular
+    const price=Math.round(Number(String(raw).replace(',','.'))*100)
+    const label=String(i.property_clarification||'')
+    const measure=s=>packageSize({name:String(s||'')},unit)
+    const size=/за\s+\d/i.test(label)&&unit!=='шт'?measure(label):measure(name)||measure(i.size)||measure(label)||measure(i.unit)
+    return {name,price,size,sku,unit,storeCode:code,five:true,time:Date.now(),url:'https://5ka.ru/product/'+sku+'/'}
+  }).filter(x=>x&&x.name&&x.name.length<=220&&Number.isSafeInteger(x.size)&&x.size>0&&Number.isSafeInteger(x.price)&&x.price>0&&/^\d+$/.test(x.sku))
 }
