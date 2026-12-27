@@ -15,7 +15,7 @@ test('В каждой карточке Polaris есть полное WebP-пре
 import {applyOnline,validatePrices} from './public/online.mjs'
 test('Телефон обновляет цены только выбранного магазина и оставляет ручные значения',()=>{
  const sample={name:'Молоко',price:7999,size:900,url:'https://magnit.ru/product/milk?shopCode=233786'}
- const code='233786',report={time:1,five:{prices:{}},magnit:{}}
+ const code='233786',report={time:1,five:{map:{},prices:{}},magnit:{}}
  const state={data:{time:1,code},custom:{milk:{price:9500}},fivePrices:{}}
  const parsed=validatePrices({time:2,code,report,items:{milk:[sample],egg:[{...sample,url:sample.url+'1'}]},fivePrices:{milk:{...sample,time:2,url:'https://5ka.ru/product/milk/'}}},code)
  assert.deepEqual(Object.keys(parsed.items),['milk'])
@@ -142,4 +142,54 @@ test('Весовые продукты, дробные литры и нескол
   assert.equal(packageSize({name:'Яйцо 10шт'},'шт'),10)
   assert.equal(packageSize({name:'Молоко 930г'},'мл'),0)
   assert.equal(packageSize({weighted:{isWeighted:true,shelfWeight:2000}},'г'),2000)
+})
+
+import {parseCity} from './city-prices.mjs'
+import {mergeFive,storeCode,validPromo,weekly} from './public/five-source.mjs'
+import {expirePromos} from './public/online.mjs'
+const cityHtml=(dates='с 29 декабря по 4 января 2027',name='Макароны Альфа, 450 г')=>
+ '<h1>Каталог акций «Пятёрочка» — Тихорецк</h1>'+dates+
+ '<article id="id_product_234"><div class="product__name">'+name+'</div><div class="product__price-new">76<span>99</span></div></article>'
+test('Акции строго для Тихорецка с проверкой срока по Москве и размера упаковки',()=>{
+ const time=Date.parse('2026-12-29T00:00:00+03:00')
+ const {offers,until}=parseCity(cityHtml(),time)
+ assert.equal(offers.pasta.price,7699)
+ assert.equal(offers.pasta.size,450)
+ assert.equal(until,Date.parse('2027-01-05T00:00:00+03:00'))
+ assert.throws(()=>parseCity(cityHtml(),time-1))
+ assert.throws(()=>parseCity(cityHtml(),until))
+ assert.throws(()=>parseCity(cityHtml().replace('Тихорецк','Москва'),time))
+ for(const name of ['Макароны Альфа, 100 г','Макароны Альфа, 450 мл','Макароны Альфа при покупке от 3 шт, 450 г']){
+   assert.deepEqual(parseCity(cityHtml(undefined,name),time).offers,{})
+ }
+ const same={name:'Макароны Альфа 450г',size:450,price:7899,unit:'г',time:time-2000}
+ assert.equal(mergeFive({pasta:same},offers,{},time).pasta.price,7699)
+ assert.equal(mergeFive({pasta:{...same,size:500}},offers,{},time).pasta.price,7899)
+ assert.equal(mergeFive({pasta:same},offers,{pasta:{storeCode,price:8099}},time).pasta.price,8099)
+ assert.equal(mergeFive({pasta:same},offers,{},until).pasta.price,7899)
+})
+test('Скидка не продлевается при запуске, ручной ввод и сторонние магазины изолированы',()=>{
+ const now=Date.now(),until=now+3600000,code=initial.code
+ const item={city:true,five:true,name:'Макароны',sku:'promo-123',price:7699,size:450,unit:'г',url:weekly+'#id_product_123',time:now,until}
+ const report={time:now,magnit:{},five:{prices:{},map:{}}}
+ const input={code,report,promos:{pasta:item},fivePrices:{pasta:item,milk:{...item,city:false,unit:'мл',storeCode:'AAAA',url:'https://5ka.ru/product/test/'}}}
+ const result=validatePrices(input,code)
+ assert.deepEqual(Object.keys(result.five),['pasta'])
+ assert.ok(validPromo(item,until-1))
+ assert.equal(validPromo(item,until),false)
+ assert.deepEqual(validatePrices({...input,promos:{pasta:{...item,url:'https://5ka.ru/'}}},code).five,{})
+ const s={data:initial,chosen:{},preferFive:true,custom:{},fivePrices:{}}
+ applyOnline(s,result)
+ assert.equal(prices(s,initial).pasta.price,7699)
+ s.custom.pasta=item
+ assert.ok(expirePromos(s,until))
+ assert.ok(!s.custom.pasta&&!s.fivePrices.pasta&&!s.promos.pasta)
+ s.custom.pasta={manual:true,price:5000}
+ applyOnline(s,result)
+ assert.equal(prices(s,initial).pasta.price,5000)
+})
+test('Скидка от трёх килограммов не применяется на один килограмм',()=>{
+ const card='% от 3 кг\n4,82\nКартофель отечественный\nЦена за 1 кг\nСтарая цена\n49\n99 ₽\nЦена\n44\n99 ₽'
+ assert.equal(parseCatalog(card)[0].price,4999)
+ assert.equal(parseCatalog(card.replace('% от 3 кг','-10%'))[0].price,4499)
 })

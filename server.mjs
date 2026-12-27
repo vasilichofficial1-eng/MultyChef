@@ -18,7 +18,7 @@ function getCatalog(code){
 const server=createServer(async(req,res)=>{
   const send=(status,body,type=types['.json'])=>{
     res.writeHead(status,{'Content-Type':type,'Cache-Control':type.startsWith('image/')?'private, max-age=3600':'no-store',
-      'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' blob: https://api.polaris.ru; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
+      'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/vasilichofficial1-eng/MultyChef/main/prices.json https://api.github.com/repos/vasilichofficial1-eng/MultyChef/contents/prices.json; img-src 'self' blob: https://api.polaris.ru; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
     res.end(body)
   }
   if(req.headers.host!=='127.0.0.1:'+port||

@@ -1,5 +1,6 @@
 import {local,delivery,readCatalog} from './platform.mjs'
-import {onlinePrices,applyOnline} from './online.mjs'
+import {storeCode,validPromo,weekly} from './five-source.mjs'
+import {onlinePrices,applyOnline,expirePromos} from './online.mjs'
 import {manual} from './sources.mjs'
 import {products} from './products.mjs'
 import {keywords,parsePantry} from './pantry.mjs'
@@ -24,12 +25,14 @@ const state={air:false,edits:{},rated:{},cooked:{},fivePrices:{},preferFive:true
 if(state.data.code===initial.code&&state.data.time<=initial.time)state.data=initial
 for(const [id,edit] of Object.entries(state.edits))if(recipes[id])Object.assign(recipes[id],edit)
 function attachPrices(){
+  expirePromos(state)
   for(const id in products){
     const previous=state.fivePrices[id]
-    if(previous?.manual||previous?.pasted||previous?.online&&previous.time>(linked[id][0]?.time||0))continue
+    if(previous?.storeCode&&previous.storeCode!==(state.five.code||storeCode))delete state.fivePrices[id]
+    else if(previous?.storeCode||previous?.manual||previous?.pasted||previous?.online&&previous.time>(linked[id][0]?.time||0))continue
     if(state.custom[id]?.reference)delete state.custom[id]
-    const saved=previous?.delivery&&db.items.find(x=>previous.url?x.url===previous.url:x.name===previous.name&&x.size===previous.size)
-    const latest=(saved&&asOffer(saved,id))||linked[id].find(x=>x.sku===previous?.sku)||linked[id][0]
+    const saved=state.custom[id]?.delivery&&previous?.delivery&&db.items.find(x=>previous.url?x.url===previous.url:x.name===previous.name&&x.size===previous.size)
+    const latest=(saved&&asOffer(saved,id))||linked[id][0]
     if(!state.five.code&&latest)state.fivePrices[id]=latest
     else if(previous?.reference||previous?.delivery)delete state.fivePrices[id]
     if(state.custom[id]?.delivery&&latest?.sku===state.custom[id].sku)state.custom[id]=latest
@@ -40,7 +43,8 @@ attachPrices()
 function choices(id,five){
  if(!five)return state.data.items[id]||[]
  const first=state.fivePrices[id]
- return [first,...(state.five.code?[]:linked[id]).filter(o=>o.sku!==first?.sku)].filter(Boolean)
+ const promo=(!state.five.code||state.five.code===storeCode)&&state.promos?.[id]
+ return [promo,first,...(state.five.code?[]:linked[id])].filter((x,i,all)=>x&&(!x.city||validPromo(x))&&all.findIndex(y=>y?.sku===x.sku)===i)
 }
 const ids=Object.keys(products).sort((a,b)=>products[a].name.localeCompare(products[b].name,'ru'))
 let limit=24,recommend=false,serves=2,personal='all',onlyHome=false
@@ -292,15 +296,22 @@ function checkReport(record){
     ${result.product?'<small>'+esc(result.product)+' · '+result.size+' мл · '+rub(result.price)+'</small>':''}</div>`
   return `<small>${esc(new Date(time).toLocaleString('ru-RU'))}</small>
     ${row('Пятёрочка · карта',five.map)}
-    ${row('Пятёрочка · цены',five.prices)}
-    ${five.shop?'<small>Проверен магазин · '+esc(five.shop)+'</small>':''}
+    ${row('Пятёрочка · API магазина',five.prices)}
+    ${five.shop?'<small>Запрошен магазин · '+esc(five.shop)+'</small>':''}
     ${row('Магнит · цены',magnit)}<small>${esc(address)}</small>`
+}
+function sourceStatus(five){
+ const d=five.delivery,p=five.promotions,w=five.website
+ return `<p>Пятёрочка · магазин на Краснооктябрьской, 48А<br>${five.storeItems?'Получено цен — '+five.storeItems:esc(five.prices.message)}</p>
+  ${d?`<p>Сохранённые цены доставки · ${Number(d.count)} из ${ids.length}<br><small>Последний импорт · ${stamp(d.time)} · обновлено ${Number(d.latest)}</small></p>`:''}
+  ${w?`<small>Проверка доставки · ${esc(w.message)}${w.count?' · '+Number(w.count):''}</small>`:''}
+  ${p?`<p>Акции Тихорецка · ${p.ok?(p.until>Date.now()?'подходит '+Number(p.count)+' из '+Number(p.total):'срок истёк'):'нет свежих данных'}</p>`:''}`
 }
 function showReport(record){
   if(!record.mobile)return checkReport(record)
   return `<b>Онлайн-загрузка · ${esc(new Date(record.checked).toLocaleTimeString('ru-RU'))}</b>
     <p>${esc(record.message)}</p>
-    ${record.cloud?'<b>Последний опрос магазинов</b>'+checkReport(record.cloud):''}
+    ${record.cloud?'<b>GitHub · '+stamp(record.cloud.time)+'</b>'+sourceStatus(record.cloud.five)+'<details><summary>Ответы API магазинов</summary>'+checkReport(record.cloud)+'</details>':''}
     ${record.direct?'<details><summary>Прямой запрос с телефона</summary>'+checkReport(record.direct)+'<small>Браузер может блокировать доступ к другой сети. Повторите с VPN и без него.</small></details>':''}`
 }
 function checkPanel(){
@@ -312,17 +323,17 @@ function checkPanel(){
 }
 async function checkPhone(address){
   const record={mobile:true,checked:Date.now(),message:'Нет связи со сводкой цен. Используем сохранённые данные.'}
-  const direct=import('../diagnostics.mjs').then(({diagnose})=>diagnose(state.data.code,'')).catch(()=>null)
+  const direct=import('../diagnostics.mjs').then(({diagnose})=>diagnose(state.data.code,state.five.code||storeCode)).catch(()=>null)
   try{
     const result=await onlinePrices(state.data.code)
     record.cloud={...result.report,address}
     const mag=Object.keys(result.items).length,five=Object.keys(result.five).length
-    const changed=applyOnline(state,result)
-    record.message='Получено цен по ингредиентам — Магнит '+mag+', Пятёрочка '+five+'. '+
-      (changed?'Новые цены применены.':mag+five?'Более новых цен нет.':'Используем сохранённые цены.')
-    if(changed)save()
+    applyOnline(state,result)
+    state.lastSync=Date.now()
+    record.message='Сводка загружена. Магнит · '+mag+(result.cached?' (сохранено)':'')+'. Пятёрочка · '+five+' с учётом сохранённых цен.'
+    save()
   }catch{}
-  record.direct=await Promise.race([direct,new Promise(resolve=>setTimeout(()=>resolve(null),13000))])
+  record.direct=await Promise.race([direct,new Promise(resolve=>setTimeout(()=>resolve(null),4500))])
   if(record.direct)record.direct.address=address
   checks=[record,...checks].slice(0,2)
   localStorage.setItem(checksKey,JSON.stringify(checks))
@@ -334,7 +345,7 @@ async function checkApi(){
   const address=shortAddress(state.data.address)
   try{
     if(!local)return await checkPhone(address)
-    const params=new URLSearchParams({code:state.data.code,five:state.five.code||''})
+    const params=new URLSearchParams({code:state.data.code,five:state.five.code||storeCode})
     const response=await fetch('/api/diagnostics?'+params,{headers:{'X-Multichef':'1'},signal:AbortSignal.timeout(30000)})
     if(!response.ok)throw Error()
     const report=await response.json()
@@ -343,9 +354,20 @@ async function checkApi(){
   }catch{checkError='Проверка не завершена. Проверьте, запущена ли последняя версия локального сервера.'}
   finally{checking=false;if(view?.type==='store')paint();else update()}
 }
+function promoPanel(){
+ const rows=Object.entries(state.promos||{}).filter(([,p])=>validPromo(p))
+ if(!rows.length||state.five.code&&state.five.code!==storeCode)return ''
+ const end=new Date(Math.min(...rows.map(([,p])=>p.until))-1).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
+ return `<details><summary>Акции Тихорецка · ${rows.length} до ${end}</summary>
+   <p>Проверьте наличие в магазине. Нажмите на продукт, чтобы выбрать упаковку для расчёта.</p>
+   ${rows.map(([id,x])=>`<button class="choice" data-do="five-price" data-id="${id}"><span>${esc(x.name)}<small>${qty(id,x.size)}${offers()[id]?.sku===x.sku?' · в расчёте':''}</small></span><strong>${rub(x.price)}</strong>${icon('ChevronRight',18)}</button>`).join('')}
+   <a class="link" href="${weekly}" target="_blank" rel="noopener">Каталог акций на Прошопер ↗</a></details>`
+}
 function store(){
   return `<section class="pad">${title('Мои магазины')}
     <div id="api-check">${checkPanel()}</div>
+    ${state.lastSync?`<small>Последняя загрузка с GitHub · ${stamp(state.lastSync)}</small>`:''}
+    ${promoPanel()}
     <h3><span class="five">5</span> Пятёрочка</h3><b>${esc(state.five.address)}</b>
     <p>${db.items.length} товаров с ценами доставки. Последний импорт — ${stamp(db.time)}. Дата каждой цены указана в каталоге. В магазине стоимость и наличие могут отличаться.</p>
     <a class="link" href="./market.html" ${local?'target="_blank" rel="noopener"':''}>Каталог и обновление цен ↗</a>
@@ -371,6 +393,7 @@ function store(){
 function product(){
   const id=view.id,p=products[id],o=offers()[id],five=view.five
   const list=view.options||choices(id,five)
+  view.displayed=list
   const selected=!!o.five===five
   return `<section class="pad">${title(p.name)}
     <div class="between"><span>Дома · ${qty(id,state.stock[id]||0)}</span><button class="link" data-do="stock" data-id="${id}">Изменить</button></div>
@@ -383,7 +406,7 @@ function product(){
     ${findForm('offers',view.q||p.query)}
     ${five&&!state.five.code?`<small>Поиск среди ${db.items.length} товаров с подходящей единицей измерения. Проверьте, подходит ли продукт для рецепта.</small>`:''}
     ${note()}
-    ${list.map((item,i)=>`<button class="choice" data-do="pick" data-id="${i}"><span>${esc(item.name)}<small>${item.reference?'Без подтверждённого адреса · ':''}${qty(id,item.size)} · ${rub(item.price*(p.unit==='шт'?1:100)/item.size)} за ${p.unit==='шт'?'штуку':'100 '+p.unit}</small></span><strong>${rub(item.price)}</strong>${icon(selected&&item.sku===o.sku?'CircleCheck':'ChevronRight',18)}</button>`).join('')}
+    ${list.map((item,i)=>`<button class="choice" data-do="pick" data-id="${i}"><span>${esc(item.name)}<small>${item.city?origin(item)+' · ':item.reference?'Без подтверждённого адреса · ':''}${qty(id,item.size)} · ${rub(item.price*(p.unit==='шт'?1:100)/item.size)} за ${p.unit==='шт'?'штуку':'100 '+p.unit}</small></span><strong>${rub(item.price)}</strong>${icon(selected&&item.sku===o.sku?'CircleCheck':'ChevronRight',18)}</button>`).join('')}
     <details ${!list.length?'open':''}><summary>Указать цену вручную</summary>
     <form id="manual"><label class="field">Название товара<input name="label" maxlength="160" value="${esc(selected?o.name:p.name)}" required></label>${field('В упаковке, '+p.unit,'size',selected?o.size:'',1)}
     ${field('Цена упаковки, ₽','price',selected?o.price/100:'',0.01,100000,0.01)}
@@ -468,7 +491,7 @@ function market(){
  <div class="price-row"><b>Продукт</b><b>Пятёрочка</b><b>Магнит</b></div>
  <div class="shelf">${ids.map(id=>{
  const five=state.fivePrices[id],mag=state.custom[id]&&!state.custom[id].five?state.custom[id]:state.data.items[id]?.find(v=>v.sku===state.chosen[id])||state.data.items[id]?.[0]
- const cell=(o,selected)=>o?`<span>${selected?'✓ ':''}${rub(o.price)}<small>${qty(id,o.size)}${o.reference?' · без адреса':''}</small></span>`:'<span class="link">+ Цена</span>'
+ const cell=(o,selected)=>o?`<span>${selected?'✓ ':''}${rub(o.price)}<small>${qty(id,o.size)}${o.city?' · акция':o.reference?' · без адреса':''}</small></span>`:'<span class="link">+ Цена</span>'
  return `<div class="price-row" data-key="${id}"><b>${products[id].name}</b><button data-do="five-price" data-id="${id}">${cell(five,current[id].five)}</button><button data-do="mag-price" data-id="${id}">${cell(mag,!current[id].five)}</button></div>`
  }).join('')}</div></section>`
 }
@@ -566,7 +589,8 @@ document.addEventListener('click',async e=>{
     case 'product':show('product',{id:k,five:state.preferFive||!!offers()[k].five});break
     case 'chain':view.five=!!id;view.pasted=false;view.options=null;view.q='';status='';paint();break
     case 'pick':{
-      const key=view.id,item=(view.options||choices(key,view.five))[id]
+      const key=view.id,item=(view.options||view.displayed||choices(key,view.five))[id]
+      if(!item||item.city&&!validPromo(item)){attachPrices();paint();toast('Предложение уже недоступно');break}
       if(view.five)state.fivePrices[key]=item
       if(view.five||!state.data.items[key]?.some(i=>i.sku===item.sku))
         state.custom[key]={...item,time:item.time||Date.now()}
@@ -707,4 +731,26 @@ modal.addEventListener('click',e=>{
   const b=modal.getBoundingClientRect()
   if(e.target===modal&&(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom))close()
 })
+let syncPending=false
+async function syncCatalog(){
+  if(syncPending||checking||state.data.code!==initial.code)return
+  syncPending=true
+  try{
+    const result=await onlinePrices(state.data.code)
+    if(state.data.code!==result.code)return
+    const changed=applyOnline(state,result)
+    state.lastSync=Date.now()
+    localStorage.setItem(key,JSON.stringify(state))
+    if(changed&&tab!==2)cards()
+    if(modal.open&&['store','recipe','cart'].includes(view?.type)&&!checking)paint()
+  }catch{}finally{syncPending=false}
+}
+function checkFreshness(){
+  if(document.hidden)return
+  if(expirePromos(state)){attachPrices();save();if(modal.open&&['store','recipe','cart','market'].includes(view?.type))paint()}
+  if(Date.now()-(state.lastSync||0)>3600000)syncCatalog()
+}
+document.addEventListener('visibilitychange',checkFreshness)
+setInterval(checkFreshness,60000)
 render()
+syncCatalog()

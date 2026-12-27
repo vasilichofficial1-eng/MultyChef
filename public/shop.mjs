@@ -1,5 +1,6 @@
 import {products} from './products.mjs'
 import {estimates} from './extra.mjs'
+import {validPromo} from './five-source.mjs'
 import skuList from './sku.mjs'
 export function fiveOffers(db){
  const result={}
@@ -34,8 +35,9 @@ export function prices(state,initial){
    const list=state.data.items[id]||[]
    const base=list.find(x=>x.sku===state.chosen[id])||list[0]
    const alt=initial.alternate?.items[id]
-   result[id]=state.custom[id]||
-      (state.preferFive&&!state.chosen[id]&&state.fivePrices[id])||
+   const eligible=x=>x?.city&&!validPromo(x)?null:x
+   result[id]=eligible(state.custom[id])||
+      (state.preferFive&&!state.chosen[id]&&eligible(state.fivePrices[id]))||
       base||(initial.items[id]?.length?{...initial.items[id][0],reserve:'Чапаева, 21',time:initial.time}:
       alt?{...alt,reserve:'Шоссейная, 3',time:initial.alternate.time}:estimates[id])
  }
