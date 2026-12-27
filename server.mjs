@@ -8,7 +8,7 @@ import {fiveStores,fiveSearch} from './five.mjs'
 import {diagnose} from './diagnostics.mjs'
 
 const port=4317, origin='http://127.0.0.1:'+port
-const types={'.webmanifest':'application/manifest+json','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/javascript','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml'}
+const types={'.bin':'application/octet-stream','.webmanifest':'application/manifest+json','.js':'text/javascript','.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/javascript','.json':'application/json','.woff2':'font/woff2','.png':'image/png','.svg':'image/svg+xml'}
 const settings=await readFile(new URL('./local.json',import.meta.url),'utf8').then(JSON.parse).catch(()=>({}))
 const pending=new Map()
 function getCatalog(code){
@@ -18,7 +18,7 @@ function getCatalog(code){
 const server=createServer(async(req,res)=>{
   const send=(status,body,type=types['.json'])=>{
     res.writeHead(status,{'Content-Type':type,'Cache-Control':type.startsWith('image/')?'private, max-age=3600':'no-store',
-      'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' https://api.polaris.ru; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
+      'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; img-src 'self' blob: https://api.polaris.ru; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
     res.end(body)
   }
   if(req.headers.host!=='127.0.0.1:'+port||

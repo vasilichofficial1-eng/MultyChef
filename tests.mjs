@@ -1,4 +1,17 @@
 import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import previews from './public/preview-index.mjs'
+test('В каждой карточке Polaris есть полное WebP-превью',()=>{
+ const packs=new Map()
+ for(const r of recipes.filter(x=>x.photo)){
+  const [id,from,to]=previews[r.id]
+  if(!packs.has(id))packs.set(id,readFileSync(new URL('./public/preview-'+id+'.bin',import.meta.url)))
+  const image=packs.get(id).subarray(from,to)
+  assert.equal(image.toString('ascii',8,12),'WEBP')
+  assert.equal(image.readUInt32LE(4)+8,to-from)
+  assert.equal(image.length,to-from)
+ }
+})
 import {applyOnline,validatePrices} from './public/online.mjs'
 test('Телефон обновляет цены только выбранного магазина и оставляет ручные значения',()=>{
  const sample={name:'Молоко',price:7999,size:900,url:'https://magnit.ru/product/milk?shopCode=233786'}

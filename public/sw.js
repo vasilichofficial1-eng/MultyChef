@@ -1,9 +1,9 @@
 const prefix='multichef-'+self.registration.scope+'-'
-const version=prefix+'2'
+const version=prefix+'3'
 const files=['./','index.html','market.html','market.mjs','parse.mjs','platform.mjs','catalog.css','style.css',
  'manifest.webmanifest','logo.svg','icon-192.png','icon-512.png','apple-touch-icon.png',
  'dishes.png','manrope-cyrillic-wght-normal.woff2','manrope-latin-wght-normal.woff2',
- 'app.mjs','app.mjs?v=2','photos.mjs','online.mjs','calc.mjs','catalog.mjs','extra.mjs','icons.mjs','methods.mjs','pantry.mjs','products.mjs','recipes.mjs',
+ 'app.mjs','app.mjs?v=3','preview-index.mjs',...Array.from({length:13},(_,i)=>'preview-'+i+'.bin'),'photos.mjs','online.mjs','calc.mjs','catalog.mjs','extra.mjs','icons.mjs','methods.mjs','pantry.mjs','products.mjs','recipes.mjs',
  'shop.mjs','sku.mjs','sources.mjs','snapshot.json','five-catalog.json']
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -33,6 +33,10 @@ self.addEventListener('fetch',e=>{
  if(!url.href.startsWith(self.registration.scope))return
  e.respondWith((async()=>{
    const cache=await caches.open(version)
+   if(url.pathname.endsWith('.bin')){
+     const hit=await cache.match(e.request)
+     if(hit)return hit
+   }
    try{
      const response=await fetch(e.request)
      if(response.ok&&files.some(f=>new URL(f,self.registration.scope).href===url.href))await cache.put(e.request,response.clone())

@@ -94,11 +94,38 @@ function render(){
   cards()
 }
 import webp from './photos.mjs'
+import previews from './preview-index.mjs'
+const packs=new Map(),thumbnails=new Map()
+function loadPreview(id){
+  const [pack,start,end]=previews[id]
+  const key=pack+'-'+start
+  if(thumbnails.has(key))return Promise.resolve(thumbnails.get(key))
+  if(!packs.has(pack)){
+    packs.set(pack,fetch('preview-'+pack+'.bin',{signal:AbortSignal.timeout(14000)})
+      .then(res=>{if(!res.ok)throw Error('preview');return res.blob()})
+      .catch(e=>{packs.delete(pack);throw e}))
+  }
+  return packs.get(pack).then(bytes=>{
+    if(bytes.size<end)throw Error('preview')
+    if(!thumbnails.has(key))thumbnails.set(key,URL.createObjectURL(bytes.slice(start,end,'image/webp')))
+    return thumbnails.get(key)
+  })
+}
+let queued=false
+function preparePhotos(){
+  queued=false
+  for(const img of document.querySelectorAll('img[data-preview]')){
+    const fallback=img.dataset.preview
+    delete img.dataset.preview
+    loadPreview(img.dataset.recipe).then(url=>{img.src=url}).catch(()=>{img.src=fallback})
+  }
+}
 function photo(r){
   if(!r.photo)return `<div class="photo p${r.id}" style="--x:${r.id%3*50}%;--y:${Math.floor(r.id/3)*50}%" role="img" aria-label="${esc(r.name)}"></div>`
   const alternate=webp[r.photo.split('/iblock/')[1]]
   const src=alternate?'https://api.polaris.ru/upload/webp/'+alternate:r.photo
-  return `<div class="remote photo">${icon('ChefHat',40)}<img src="${esc(src)}" data-recipe="${r.id}" alt="${esc(r.name)}" width="960" height="640" decoding="async" referrerpolicy="no-referrer"></div>`
+  if(!queued){queued=true;queueMicrotask(preparePhotos)}
+  return `<div class="remote photo">${icon('ChefHat',40)}<img data-preview="${esc(src)}" data-recipe="${r.id}" alt="${esc(r.name)}" width="960" height="640" decoding="async" referrerpolicy="no-referrer"></div>`
 }
 const heart=id=>`<button data-do="fav" data-id="${id}" class="heart ${isFav(id)?'liked':''}" aria-label="${isFav(id)?'Убрать из избранного':'В избранное'}" aria-pressed="${isFav(id)}">${icon('Heart',21)}</button>`
 const meta=r=>`<div class="meta"><span>${icon('Flame',18)}${calories(r)} ккал</span><i></i><span>${icon('Clock',17)}${duration(r.time)}</span></div>`
