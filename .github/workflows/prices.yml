@@ -1,0 +1,35 @@
+name: Проверка цен
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/prices.yml'
+      - 'refresh-prices.mjs'
+permissions:
+  contents: write
+concurrency:
+  group: prices
+  cancel-in-progress: false
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node refresh-prices.mjs
+      - name: Обновить отчёт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          route="repos/$GITHUB_REPOSITORY/contents/prices.json"
+          sha=$(gh api "$route?ref=main" --jq .sha 2>/dev/null || true)
+          jq -n --arg sha "$sha" --rawfile data prices.json '{message:"Обновить отчёт о ценах",branch:"main",content:($data | @base64)} + (if $sha=="" then {} else {sha:$sha} end)' | gh api -X PUT "$route" --input - --silent
