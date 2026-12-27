@@ -71,7 +71,7 @@ test('Для каждого ингредиента есть товар с цен
       const item=catalog[id]
       if(item.estimate)assert.ok(!item.url)
       else if(item.five)assert.ok(item.url.startsWith('https://5ka.ru/product/'))
-      else assert.ok(item.url.includes('shopCode='+(item.reserve?'992314':initial.code)))
+      else assert.equal(new URL(item.url).searchParams.get('shopCode'),'233786')
     }
     assert.ok(calories(r)>0)
   }
@@ -275,4 +275,42 @@ test('Проверка с сеансом ограничена одним зап�
  assert.equal(options.redirect,'error')
  assert.equal(options.referrerPolicy,'no-referrer')
  assert.equal(calls[1][1].credentials,'omit')
+})
+import {pinMagnit} from './public/shop.mjs'
+import {priceTimes,recordCheck} from './public/online.mjs'
+test('Магнит только на Чапаева, в том числе при переходе со старых сохранений',()=>{
+ assert.equal(initial.code,'233786')
+ assert.match(initial.address,/Чапаева.*21/)
+ assert.ok(!initial.alternate)
+ const foreign={sku:'X',price:1000,size:200,url:'https://magnit.ru/product/X?shopCode=999999'}
+ const s={data:{code:'999999',time:Date.now(),items:{heart:[foreign]}},chosen:{heart:'X'},
+    fivePrices:{},custom:{heart:foreign,egg:{manual:true,price:100,size:1},milk:{five:true,price:7500}},stock:{milk:500}}
+ pinMagnit(s,initial)
+ assert.equal(s.data.code,'233786')
+ assert.deepEqual(s.chosen,{})
+ assert.ok(!s.custom.heart&&s.custom.egg.manual&&s.custom.milk.five)
+ assert.equal(s.stock.milk,500)
+ const offers=prices(s,initial)
+ for(const x of Object.values(offers)){
+   if(x.five||x.manual)continue
+   if(x.estimate)assert.ok(!x.url)
+   else assert.equal(new URL(x.url).searchParams.get('shopCode'),'233786')
+ }
+})
+test('У каждой сети своя отметка и время обновления. Повторные и ручные цены, акции и ошибки не меняют дату',()=>{
+ const s=phoneState(),db={time:100,items:[{}]}
+ s.data={items:{milk:[{}]},time:200}
+ const start=priceTimes(s,db)
+ s.fivePrices={milk:{price:1,size:1,city:true,time:400},egg:{manual:true,price:99,size:10,time:500}}
+ s.data.time=250
+ recordCheck(s,start,db)
+ assert.deepEqual(s.priceCheck,{five:{time:100,updated:false},magnit:{time:250,updated:true}})
+ const next=priceTimes(s,db)
+ s.fivePrices.potato={storeCode,price:5000,size:1000,time:600}
+ recordCheck(s,next,db)
+ assert.deepEqual(s.priceCheck,{five:{time:600,updated:true},magnit:{time:250,updated:false}})
+ recordCheck(s,priceTimes(s,db),db,true)
+ assert.ok(s.priceCheck.five.updated)
+ recordCheck(s,priceTimes(s,db),db)
+ assert.deepEqual(s.priceCheck,{five:{time:600,updated:false},magnit:{time:250,updated:false}})
 })

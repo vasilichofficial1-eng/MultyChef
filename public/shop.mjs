@@ -29,17 +29,31 @@ export function asOffer(item,id){
  if(skuList.spin.includes(sku))size=75
  return size>0?{...item,sku,unit,size,five:true,delivery:true}:null
 }
+// Old installations could keep another branch, including individually picked offers.
+export function pinMagnit(state,initial){
+ const belongs=item=>item?.url?.match(/[?&]shopCode=([^&]+)/)?.[1]===initial.code
+ const other=state.data.code!==initial.code
+ if(other||state.data.time<=initial.time||Object.values(state.data.items).some(list=>list.some(x=>!belongs(x)))){
+   state.data=initial
+   if(other)state.chosen={}
+ }else{
+   state.data.address=initial.address
+   delete state.data.alternate
+ }
+ for(const [id,x] of Object.entries(state.custom)){
+   if(!x.five&&!x.manual&&!x.pasted&&!belongs(x))delete state.custom[id]
+ }
+ if(other&&state.priceCheck)delete state.priceCheck.magnit
+}
 export function prices(state,initial){
  const result={}
  for(const id of Object.keys(products)){
    const list=state.data.items[id]||[]
    const base=list.find(x=>x.sku===state.chosen[id])||list[0]
-   const alt=initial.alternate?.items[id]
    const eligible=x=>x?.city&&!validPromo(x)?null:x
    result[id]=eligible(state.custom[id])||
       (state.preferFive&&!state.chosen[id]&&eligible(state.fivePrices[id]))||
-      base||(initial.items[id]?.length?{...initial.items[id][0],reserve:'Чапаева, 21',time:initial.time}:
-      alt?{...alt,reserve:'Шоссейная, 3',time:initial.alternate.time}:estimates[id])
+      base||(initial.items[id]?.length?{...initial.items[id][0],reserve:'Чапаева, 21',time:initial.time}:estimates[id])
  }
  return result
 }
@@ -47,7 +61,7 @@ export function origin(o){
  if(o.city)return 'Пятёрочка · акция в Тихорецке до '+new Date(o.until-1).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
  if(o.storeCode)return 'Пятёрочка · '+(o.storeCode===storeCode?'Краснооктябрьская, 48А':o.storeCode)
  if(o.estimate)return 'Ориентир без магазина'
- if(o.reserve)return 'Магнит · '+o.reserve
+ if(o.reserve)return 'Магнит · '+o.reserve+' · сохранённая цена'
  if(o.reference)return 'Пятёрочка · адрес не подтверждён'
  if(o.five)return 'Пятёрочка'+(o.manual?' · вручную':o.pasted?' · из карточки':o.delivery?' · доставка':'')
  return o.manual?'Магнит · вручную':'Магнит'

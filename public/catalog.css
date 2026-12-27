@@ -7,19 +7,20 @@ header,.frame{padding-top:env(safe-area-inset-top)}
  dialog{padding-bottom:env(safe-area-inset-bottom)}
  button,a,input,select{touch-action:manipulation}
 }
-.phone-prices{margin-top:16px;padding:14px 16px;border:1px solid var(--line);border-radius:16px}
-.phone-prices b{font-size:15px}
-.phone-prices small{display:block;color:#65645f;font-size:13px;margin:6px 0 10px;line-height:1.45}
-.phone-prices button{padding:9px 10px;font-size:14px}
-.phone-prices progress{display:block;width:100%;margin:12px 0;accent-color:var(--orange)}
-.phone-prices .phone-error{color:#aa3417}
-#api-check{margin:16px 0 24px}
-#api-check small{display:block;color:#65645f;font-size:13px;margin:6px 0;line-height:1.45}
-.api-result{background:#f7f6f2;border-radius:15px;margin-top:12px;padding:8px 16px}
-.api-row{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:14px;gap:4px 10px;padding:8px 0;border-top:1px solid var(--line)}
-.api-row .error{color:#aa3417}
-.api-row .ok{color:#176c48}
-.api-row small{width:100%}
+#price-check{margin:18px 0}
+#price-check>button{margin:0 0 6px}
+#price-check>button:disabled{opacity:.8}
+.price-check-row{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}
+.price-check-row>span{flex:none}
+.price-check-row>div{flex:1;min-width:0}
+.price-check-row b{font-size:16px}
+.price-check-row small{display:block;color:#686761;font-size:13px;line-height:1.45;margin-top:2px;overflow-wrap:anywhere}
+.price-check-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:50%}
+.price-check-mark .icon{stroke-width:2.8}
+.price-check-mark.updated{background:#e2f6e8;color:#12783d}
+.price-check-mark.unchanged{background:#ffebe7;color:#bd3626}
+.price-check-mark.pending{background:#f4f3ef;color:#77746c}
+@media(max-width:370px){.price-check-row{gap:8px}.price-check-row small{font-size:12px}}
 .catalog-title,.appliances,.toolbar,.compact,.recommend,.store-actions,.rating,.duo,.ingredient-edit,.stockline,.price-row{display:flex;align-items:center;gap:12px}
 .catalog-title{gap:20px}
 .appliances{border:1px solid var(--line);border-radius:16px;padding:4px;gap:0;background:#f0eee9}

@@ -68,3 +68,25 @@ export function applyOnline(state,result){
   }
   return update
 }
+
+// A check, a manual edit or a city promotion is not a new store price.
+export function priceTimes(state,db){
+  const code=state.five?.code
+  let five=!code&&db?.items?.length?db.time||0:0
+  for(const x of Object.values(state.fivePrices)){
+    if(!x||x.city||x.manual||x.pasted||x.reference||!x.price||!x.size)continue
+    if(x.storeCode?x.storeCode!==(code||storeCode):code||!x.delivery)continue
+    if(Number.isSafeInteger(x.time))five=Math.max(five,x.time)
+  }
+  const magnit=Object.values(state.data.items).some(list=>list.length)?state.data.time:0
+  return {five,magnit}
+}
+export function recordCheck(state,before,db,automatic=false){
+  const after=priceTimes(state,db)
+  const result=state.priceCheck||={}
+  for(const name of ['five','magnit']){
+    const updated=after[name]>before[name]
+    if(!automatic||updated)result[name]={time:after[name],updated}
+  }
+  return result
+}
